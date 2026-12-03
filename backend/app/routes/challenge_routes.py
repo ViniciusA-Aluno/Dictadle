@@ -14,6 +14,7 @@ from app.services.validators import (
     validate_challenge_payload,
     validate_challenge_update_payload,
     validate_submission_payload,
+    validate_attempt_telemetry,
     sanitize_pagination_params
 )
 from app.services.correction_service import evaluate_transcription
@@ -270,6 +271,10 @@ def submit_challenge_attempt(challenge_id: int):
     if not is_valid:
         return jsonify({"error": error_msg}), status_code
 
+    telemetry_valid, telemetry_err, telemetry_data, telemetry_status = validate_attempt_telemetry(data)
+    if not telemetry_valid:
+        return jsonify({"error": telemetry_err}), telemetry_status
+
     evaluation = WordDiffService.build_feedback(clean_transcript, challenge.transcript_official)
 
     attempt = UserAttempt(
@@ -277,6 +282,11 @@ def submit_challenge_attempt(challenge_id: int):
         challenge_id=challenge.id,
         submitted_transcript=clean_transcript,
         accuracy_percentage=evaluation["accuracy_percentage"],
+        words_total=evaluation["words_total"],
+        words_correct=evaluation["words_correct"],
+        edit_distance=evaluation["edit_distance"],
+        time_spent_seconds=telemetry_data["time_spent_seconds"],
+        replays_used=telemetry_data["replays_used"],
     )
     db.session.add(attempt)
     db.session.commit()

@@ -335,3 +335,50 @@ def validate_submission_payload(data: Any, max_length: int = 500) -> Tuple[bool,
         )
 
     return True, None, clean_transcript, 200
+
+
+def validate_attempt_telemetry(data: Any) -> Tuple[bool, Optional[str], Optional[dict], int]:
+    """
+    Valida os campos opcionais de telemetria de uma tentativa (SCRUM-95 / SCRUM-198):
+    - time_spent_seconds: opcional (None se ausente ou null). Se informado, deve ser inteiro >= 0.
+    - replays_used: opcional (default 0 se ausente ou null). Se informado, deve ser inteiro >= 0.
+    Valores negativos, booleanos ou não inteiros retornam HTTP 400 Bad Request.
+    """
+    if not isinstance(data, dict):
+        return False, "Corpo da requisição deve ser um objeto JSON.", None, 400
+
+    raw_time = data.get("time_spent_seconds")
+    if raw_time is None:
+        time_spent_seconds = None
+    else:
+        if isinstance(raw_time, bool) or not isinstance(raw_time, int) or raw_time < 0:
+            return (
+                False,
+                "O tempo gasto (time_spent_seconds) deve ser um número inteiro não negativo.",
+                None,
+                400,
+            )
+        time_spent_seconds = raw_time
+
+    raw_replays = data.get("replays_used")
+    if raw_replays is None:
+        replays_used = 0
+    else:
+        if isinstance(raw_replays, bool) or not isinstance(raw_replays, int) or raw_replays < 0:
+            return (
+                False,
+                "O número de replays (replays_used) deve ser um número inteiro não negativo.",
+                None,
+                400,
+            )
+        replays_used = raw_replays
+
+    return (
+        True,
+        None,
+        {
+            "time_spent_seconds": time_spent_seconds,
+            "replays_used": replays_used,
+        },
+        200,
+    )
