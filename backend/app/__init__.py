@@ -3,7 +3,7 @@ import click
 from flask import Flask
 from app.config import config_by_name
 from app.extensions import db, migrate, cors
-from app.routes import auth_bp, user_bp, challenge_bp
+from app.routes import auth_bp, user_bp, challenge_bp, dashboard_bp
 from app.services.deployment_service import HealthCheckService
 
 def create_app(config_name=None, config_overrides=None):
@@ -24,6 +24,7 @@ def create_app(config_name=None, config_overrides=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(user_bp)
     app.register_blueprint(challenge_bp)
+    app.register_blueprint(dashboard_bp)
 
     @app.after_request
     def inject_deployment_headers(response):

@@ -19,6 +19,7 @@ from app.services.validators import (
 )
 from app.services.correction_service import evaluate_transcription
 from app.services.word_diff import WordDiffService
+from app.services.weak_words_service import WeakWordsService
 
 challenge_bp = Blueprint("challenges", __name__, url_prefix="/api/challenges")
 
@@ -289,6 +290,8 @@ def submit_challenge_attempt(challenge_id: int):
         replays_used=telemetry_data["replays_used"],
     )
     db.session.add(attempt)
+    db.session.flush()
+    WeakWordsService.record_attempt_word_errors(attempt, evaluation["diff"])
     db.session.commit()
 
     return jsonify({
