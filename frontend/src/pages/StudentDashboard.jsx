@@ -1,12 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Settings, LogOut, Headphones, Flame, Trophy, Sparkles, Play, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
-import { challengeService } from '../services/api';
+import WeakWordsCard from '../components/WeakWordsCard';
+import { challengeService, dashboardService } from '../services/api';
 
 export default function StudentDashboard({ currentUser, onNavigateToSettings, onLogout }) {
   const [playbackData, setPlaybackData] = useState(null);
   const [isLoadingPlayback, setIsLoadingPlayback] = useState(false);
   const [playbackError, setPlaybackError] = useState(null);
+
+  const [weakWords, setWeakWords] = useState([]);
+  const [isLoadingWeakWords, setIsLoadingWeakWords] = useState(true);
+  const [weakWordsError, setWeakWordsError] = useState(null);
+
+  const fetchWeakWords = useCallback(async () => {
+    setIsLoadingWeakWords(true);
+    setWeakWordsError(null);
+    try {
+      const res = await dashboardService.getWeakWords(10);
+      setWeakWords(res.data?.weak_words || []);
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Não foi possível carregar o ranking de palavras para revisar.';
+      setWeakWordsError(msg);
+    } finally {
+      setIsLoadingWeakWords(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWeakWords();
+  }, [fetchWeakWords]);
 
   const handleLoadPlayback = async () => {
     setIsLoadingPlayback(true);
@@ -108,6 +133,14 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
             </div>
           </div>
         </div>
+
+        {/* Card Palavras para Revisar (SCRUM-119 / SCRUM-210) */}
+        <WeakWordsCard
+          weakWords={weakWords}
+          isLoading={isLoadingWeakWords}
+          error={weakWordsError}
+          onRetry={fetchWeakWords}
+        />
 
         {/* Card dos Desafios de Transcrição e Player Embed (US-91 / Release 2) */}
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
