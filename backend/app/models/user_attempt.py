@@ -31,6 +31,7 @@ class UserAttempt(db.Model):
     edit_distance = db.Column(db.Integer, nullable=False, default=0)
     time_spent_seconds = db.Column(db.Integer, nullable=True, default=None)
     replays_used = db.Column(db.Integer, nullable=False, default=0)
+    archived_at = db.Column(db.DateTime, nullable=True, default=None, index=True)
     created_at = db.Column(
         db.DateTime,
         default=lambda: datetime.now(timezone.utc),
@@ -65,5 +66,6 @@ class UserAttempt(db.Model):
             "edit_distance": self.edit_distance,
             "time_spent_seconds": self.time_spent_seconds,
             "replays_used": self.replays_used,
+            "archived_at": self.archived_at.isoformat() if self.archived_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
