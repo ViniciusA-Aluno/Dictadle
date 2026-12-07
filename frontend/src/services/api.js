@@ -89,4 +89,10 @@ export const dashboardService = {
     api.get('/dashboard/weak-words', { params: { limit } }),
 };
 
+export const attemptService = {
+  getMyAttemptsSummary: () => api.get('/attempts/me'),
+  clearMyHistory: () => api.delete('/attempts/me'),
+  archiveAttempt: (attemptId) => api.delete(`/attempts/${attemptId}`),
+};
+
 export default api;

@@ -121,7 +121,11 @@ class WeakWordsService:
                 missing_count_expr,
                 last_error_at_expr,
             )
-            .filter(AttemptWordError.user_id == user_id)
+            .join(UserAttempt, AttemptWordError.attempt_id == UserAttempt.id)
+            .filter(
+                AttemptWordError.user_id == user_id,
+                UserAttempt.archived_at.is_(None),
+            )
             .group_by(AttemptWordError.expected_word)
             .order_by(
                 error_count_expr.desc(),
