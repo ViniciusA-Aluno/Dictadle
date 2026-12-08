@@ -129,7 +129,10 @@ class AnalyticsService:
                 Challenge.accent,
             )
             .join(Challenge, UserAttempt.challenge_id == Challenge.id)
-            .filter(UserAttempt.user_id == user_id)
+            .filter(
+                UserAttempt.user_id == user_id,
+                UserAttempt.archived_at.is_(None),
+            )
             .order_by(UserAttempt.created_at.asc(), UserAttempt.id.asc())
             .all()
         )

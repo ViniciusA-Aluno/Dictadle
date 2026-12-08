@@ -238,3 +238,54 @@ class TestDashboardStatsRoute:
         assert data["total_attempts"] == 0
         assert data["average_accuracy"] == 0.0
         assert data["by_difficulty"] == []
+
+    def test_scrum99_stats_respects_soft_deleted_history(
+        self, app, client, student_headers, sample_user
+    ):
+        """
+        Garante consistência entre GET /api/dashboard/stats e DELETE /api/attempts/me:
+        tentativas arquivadas (archived_at != NULL) não entram nos KPIs nem gráficos pessoais.
+        """
+        challenge = Challenge(
+            title="Clear History Sync Clip",
+            video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            youtube_video_id="dQw4w9WgXcQ",
+            start_time_seconds=0,
+            end_time_seconds=10,
+            difficulty="medium",
+            accent="British",
+            transcript_official="practice every day",
+        )
+        db.session.add(challenge)
+        db.session.commit()
+
+        db.session.add(
+            UserAttempt(
+                user_id=sample_user.id,
+                challenge_id=challenge.id,
+                submitted_transcript="practice every day",
+                accuracy_percentage=100.0,
+                words_total=3,
+                words_correct=3,
+                edit_distance=0,
+                time_spent_seconds=18,
+                replays_used=1,
+            )
+        )
+        db.session.commit()
+
+        before = client.get("/api/dashboard/stats", headers=student_headers)
+        assert before.status_code == 200
+        assert before.get_json()["total_attempts"] == 1
+
+        clear_res = client.delete("/api/attempts/me", headers=student_headers)
+        assert clear_res.status_code == 200
+
+        after = client.get("/api/dashboard/stats", headers=student_headers)
+        assert after.status_code == 200
+        after_data = after.get_json()
+        assert after_data["total_attempts"] == 0
+        assert after_data["average_accuracy"] == 0.0
+        assert after_data["by_difficulty"] == []
+        assert after_data["by_accent"] == []
+        assert after_data["recent_trend"] == []

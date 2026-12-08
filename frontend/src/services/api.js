@@ -85,6 +85,7 @@ export const challengeService = {
 };
 
 export const dashboardService = {
+  getStats: () => api.get('/dashboard/stats'),
   getWeakWords: (limit = 10) =>
     api.get('/dashboard/weak-words', { params: { limit } }),
 };

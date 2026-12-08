@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Settings,
   LogOut,
   Headphones,
-  Flame,
-  Trophy,
   Sparkles,
   Play,
   ShieldCheck,
@@ -15,13 +14,39 @@ import {
   CheckCircle2,
   Target,
   BarChart3,
+  RefreshCw,
+  ArrowRight,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
+import DashboardKpiGrid from '../components/DashboardKpiGrid';
+import DashboardChartsSection from '../components/DashboardChartsSection';
 import WeakWordsCard from '../components/WeakWordsCard';
 import ClearHistoryModal from '../components/ClearHistoryModal';
 import { challengeService, dashboardService, attemptService } from '../services/api';
 
+const EMPTY_DASHBOARD_STATS = {
+  total_attempts: 0,
+  unique_challenges_completed: 0,
+  average_accuracy: 0,
+  best_accuracy: 0,
+  total_words_correct: 0,
+  total_words_attempted: 0,
+  total_words_incorrect: 0,
+  average_time_seconds: 0,
+  total_replays_used: 0,
+  current_streak_days: 0,
+  by_difficulty: [],
+  by_accent: [],
+  recent_trend: [],
+};
+
 export default function StudentDashboard({ currentUser, onNavigateToSettings, onLogout }) {
+  const navigate = useNavigate();
+
+  const [dashboardStats, setDashboardStats] = useState(EMPTY_DASHBOARD_STATS);
+  const [isLoadingStats, setIsLoadingStats] = useState(true);
+  const [statsError, setStatsError] = useState(null);
+
   const [playbackData, setPlaybackData] = useState(null);
   const [isLoadingPlayback, setIsLoadingPlayback] = useState(false);
   const [playbackError, setPlaybackError] = useState(null);
@@ -45,6 +70,25 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
   const [isClearingHistory, setIsClearingHistory] = useState(false);
   const [clearHistoryError, setClearHistoryError] = useState(null);
   const [historyNotice, setHistoryNotice] = useState(null);
+
+  const fetchDashboardStats = useCallback(async () => {
+    setIsLoadingStats(true);
+    setStatsError(null);
+    try {
+      const res = await dashboardService.getStats();
+      setDashboardStats({
+        ...EMPTY_DASHBOARD_STATS,
+        ...(res.data || {}),
+      });
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Não foi possível carregar suas métricas de desempenho no momento.';
+      setStatsError(msg);
+    } finally {
+      setIsLoadingStats(false);
+    }
+  }, []);
 
   const fetchWeakWords = useCallback(async () => {
     setIsLoadingWeakWords(true);
@@ -86,9 +130,10 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
   }, []);
 
   useEffect(() => {
+    fetchDashboardStats();
     fetchWeakWords();
     fetchAttemptsSummary();
-  }, [fetchWeakWords, fetchAttemptsSummary]);
+  }, [fetchDashboardStats, fetchWeakWords, fetchAttemptsSummary]);
 
   const handleOpenClearModal = () => {
     setClearHistoryError(null);
@@ -112,6 +157,7 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
           'Histórico pessoal e métricas de estudo redefinidos com sucesso. Seu ranking e desafios diários permanecem intactos.'
       );
       await Promise.all([fetchAttemptsSummary(), fetchWeakWords()]);
+      await fetchDashboardStats();
     } catch (err) {
       const msg =
         err.response?.data?.error ||
@@ -168,7 +214,7 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
       </header>
 
       {/* Conteúdo Principal */}
-      <main className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-4 sm:py-8 space-y-4 sm:space-y-6">
+      <main className="max-w-6xl mx-auto w-full px-3 sm:px-6 py-4 sm:py-8 space-y-5 sm:space-y-6">
         {/* Card de Boas-Vindas */}
         <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -181,47 +227,83 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
             <p className="text-xs text-slate-500 mt-1">{currentUser.email}</p>
           </div>
 
-          <button
-            onClick={onNavigateToSettings}
-            className="self-start sm:self-auto px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-sm"
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => navigate('/challenge')}
+              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-sm cursor-pointer"
+            >
+              <Play className="w-4 h-4" aria-hidden="true" />
+              <span>Ir para Desafios</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onNavigateToSettings}
+              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition flex items-center gap-2 cursor-pointer"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+              <span>Configurar Conta</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Métricas Reais de Desempenho e Gráficos (SCRUM-99 / SCRUM-203 / SCRUM-204) */}
+        {statsError && !isLoadingStats ? (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-800"
           >
-            <Settings className="w-4 h-4" />
-            <span>Configurar Conta</span>
-          </button>
-        </div>
-
-        {/* Métricas de Gamificação (Preview) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
-              <Trophy className="w-5 h-5" />
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-600 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold">Erro ao carregar métricas do dashboard</p>
+                <p className="text-xs text-rose-700 mt-0.5">{statsError}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Nível Atual</p>
-              <p className="text-lg font-black text-slate-800">Nível 1</p>
-            </div>
+            <button
+              type="button"
+              onClick={fetchDashboardStats}
+              className="self-start sm:self-auto flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition cursor-pointer flex-shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tentar novamente</span>
+            </button>
           </div>
+        ) : (
+          <>
+            <DashboardKpiGrid stats={dashboardStats} isLoading={isLoadingStats} />
 
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Experiência (XP)</p>
-              <p className="text-lg font-black text-slate-800">0 XP</p>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-            <div className="p-3 bg-rose-50 text-rose-600 rounded-xl">
-              <Flame className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Ofensiva</p>
-              <p className="text-lg font-black text-slate-800">0 dias</p>
-            </div>
-          </div>
-        </div>
+            {!isLoadingStats && dashboardStats.total_attempts === 0 ? (
+              <section
+                aria-labelledby="empty-dashboard-heading"
+                className="bg-gradient-to-br from-indigo-50 via-white to-sky-50 border border-indigo-100 rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-sm"
+              >
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                  <Sparkles className="w-6 h-6" aria-hidden="true" />
+                </div>
+                <div className="max-w-md mx-auto space-y-1.5">
+                  <h3 id="empty-dashboard-heading" className="text-lg font-bold text-slate-800">
+                    Seu painel de evolução começa no primeiro desafio!
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Complete sua primeira transcrição para desbloquear gráficos de acurácia, desempenho por dificuldade, sotaque e sua sequência diária.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/challenge')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl transition shadow-sm cursor-pointer"
+                >
+                  <span>Praticar primeiro desafio</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </section>
+            ) : (
+              <DashboardChartsSection stats={dashboardStats} isLoading={isLoadingStats} />
+            )}
+          </>
+        )}
 
         {/* Indicadores Pessoais de Estudo e Histórico (SCRUM-103 / SCRUM-213) */}
         <section
