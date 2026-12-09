@@ -175,3 +175,59 @@ class TestAnalyticsServiceAggregations:
         assert len(stats["recent_trend"]) == 10
         assert stats["recent_trend"][0]["accuracy_percentage"] == 10.0  # idx=2
         assert stats["recent_trend"][-1]["accuracy_percentage"] == 55.0  # idx=11
+
+    def test_ignores_archived_attempts_in_dashboard_stats(self, app, sample_user):
+        challenge = Challenge(
+            title="Archived Filter Clip",
+            video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            youtube_video_id="dQw4w9WgXcQ",
+            start_time_seconds=0,
+            end_time_seconds=10,
+            difficulty="easy",
+            accent="American",
+            transcript_official="hello world",
+        )
+        db.session.add(challenge)
+        db.session.commit()
+
+        now = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+        db.session.add_all(
+            [
+                UserAttempt(
+                    user_id=sample_user.id,
+                    challenge_id=challenge.id,
+                    submitted_transcript="hello",
+                    accuracy_percentage=50.0,
+                    words_total=2,
+                    words_correct=1,
+                    edit_distance=1,
+                    time_spent_seconds=30,
+                    replays_used=3,
+                    archived_at=now,
+                    created_at=now - timedelta(days=1),
+                ),
+                UserAttempt(
+                    user_id=sample_user.id,
+                    challenge_id=challenge.id,
+                    submitted_transcript="hello world",
+                    accuracy_percentage=100.0,
+                    words_total=2,
+                    words_correct=2,
+                    edit_distance=0,
+                    time_spent_seconds=12,
+                    replays_used=1,
+                    archived_at=None,
+                    created_at=now,
+                ),
+            ]
+        )
+        db.session.commit()
+
+        stats = AnalyticsService.get_user_dashboard_stats(
+            user_id=sample_user.id, reference_date=date(2026, 12, 7)
+        )
+        assert stats["total_attempts"] == 1
+        assert stats["average_accuracy"] == 100.0
+        assert stats["total_replays_used"] == 1
+        assert stats["current_streak_days"] == 1
+        assert len(stats["recent_trend"]) == 1
