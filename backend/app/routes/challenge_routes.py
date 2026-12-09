@@ -5,7 +5,8 @@ de forma segura e em estrita conformidade com a política Anti-Cheat (sem gabari
 além do CRUD de gestão e edição de desafios pelo Administrador (SCRUM-88 / SCRUM-134).
 """
 from datetime import datetime, timezone
-from flask import Blueprint, request, jsonify
+import time
+from flask import Blueprint, request, jsonify, make_response
 from app.extensions import db
 from app.models.challenge import Challenge
 from app.models.user_attempt import UserAttempt
@@ -251,11 +252,13 @@ def list_active_challenges():
 @challenge_bp.route("/<int:challenge_id>/submit", methods=["POST"])
 def submit_challenge_attempt(challenge_id: int):
     """
-    Submissão de transcrição do estudante para um desafio (SCRUM-109 / SCRUM-185).
+    Submissão de transcrição do estudante para um desafio (SCRUM-109 / SCRUM-185 / DA-DES-DEV-002).
     Exige autenticação JWT válida, valida o payload (não vazio, máx 500 caracteres),
-    persiste a tentativa na tabela user_attempts e libera o gabarito oficial
-    apenas após a submissão (política Anti-Cheat).
+    persiste a tentativa na tabela user_attempts, emite telemetria Server-Timing (< 300ms)
+    e libera o gabarito oficial apenas após a submissão (política Anti-Cheat).
     """
+    request_start_ns = time.perf_counter_ns()
+
     user, auth_error = get_authenticated_user()
     if auth_error:
         return auth_error
@@ -294,20 +297,34 @@ def submit_challenge_attempt(challenge_id: int):
     WeakWordsService.record_attempt_word_errors(attempt, evaluation["diff"])
     db.session.commit()
 
-    return jsonify({
-        "message": "Transcrição avaliada com sucesso!",
-        "attempt": attempt.to_dict(),
-        "accuracy_percentage": evaluation["accuracy_percentage"],
-        "words_total": evaluation["words_total"],
-        "words_correct": evaluation["words_correct"],
-        "edit_distance": evaluation["edit_distance"],
-        "execution_time_ms": evaluation["execution_time_ms"],
-        "is_perfect": evaluation["is_perfect"],
-        "normalized_transcript": evaluation["normalized_submitted"],
-        "normalized_official_transcript": evaluation["normalized_expected"],
-        "diff": evaluation["diff"],
-        "comparison": evaluation["comparison"],
-        "student_tokens": evaluation["student_tokens"],
-        "official_tokens": evaluation["official_tokens"],
-        "transcript_official": challenge.transcript_official,
-    }), 200
+    total_processing_time_ms = round(
+        (time.perf_counter_ns() - request_start_ns) / 1_000_000.0, 4
+    )
+
+    response = make_response(
+        jsonify({
+            "message": "Transcrição avaliada com sucesso!",
+            "attempt": attempt.to_dict(),
+            "accuracy_percentage": evaluation["accuracy_percentage"],
+            "words_total": evaluation["words_total"],
+            "words_correct": evaluation["words_correct"],
+            "edit_distance": evaluation["edit_distance"],
+            "execution_time_ms": evaluation["execution_time_ms"],
+            "total_processing_time_ms": total_processing_time_ms,
+            "is_perfect": evaluation["is_perfect"],
+            "normalized_transcript": evaluation["normalized_submitted"],
+            "normalized_official_transcript": evaluation["normalized_expected"],
+            "diff": evaluation["diff"],
+            "comparison": evaluation["comparison"],
+            "student_tokens": evaluation["student_tokens"],
+            "official_tokens": evaluation["official_tokens"],
+            "transcript_official": challenge.transcript_official,
+        }),
+        200,
+    )
+    response.headers["Server-Timing"] = (
+        f"diff;dur={evaluation['execution_time_ms']:.2f}, "
+        f"total;dur={total_processing_time_ms:.2f}"
+    )
+    response.headers["X-Response-Time-Ms"] = f"{total_processing_time_ms:.2f}"
+    return response
