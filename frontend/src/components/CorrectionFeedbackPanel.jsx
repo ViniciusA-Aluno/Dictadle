@@ -3,11 +3,13 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
+  ArrowRight,
   RotateCcw,
   Award,
   BookOpen,
   FileText,
 } from 'lucide-react';
+import { buildVisualFeedbackSummary } from '../utils/diffUtils.js';
 
 /**
  * CorrectionFeedbackPanel Component (US-94 / SCRUM-189)
@@ -91,6 +93,13 @@ export default function CorrectionFeedbackPanel({
     }
   };
 
+  // Contadores imediatos e metadados iconográficos (DA-USA-I1-002 / SCRUM-19)
+  const { counts: visualCounts } = buildVisualFeedbackSummary(
+    safeDiff.length > 0 ? safeDiff : resolvedStudentTokens
+  );
+  const incorrectCount = resolvedStudentTokens.filter((t) => t.status !== 'correct').length;
+  const missingCount = resolvedOfficialTokens.filter((t) => t.status === 'missing').length;
+
   // Resumo vocalizável automaticamente por leitores de tela (Cenário 2 SCRUM-195)
   const incorrectWords = resolvedStudentTokens
     .filter((t) => t.status !== 'correct')
@@ -135,7 +144,7 @@ export default function CorrectionFeedbackPanel({
             )}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Compare sua transcrição com o gabarito oficial; toque ou passe o mouse nos termos em vermelho para ver a correção
+            Compare sua transcrição com o gabarito oficial; erros exibem ícone e a grafia correta imediatamente ao lado
           </p>
         </div>
 
@@ -150,6 +159,26 @@ export default function CorrectionFeedbackPanel({
             <span>Tentar Novamente</span>
           </button>
         )}
+      </div>
+
+      {/* Resumo Iconográfico Rápido (DA-USA-I1-002 / SCRUM-19 - compreensão < 3s e daltonismo) */}
+      <div
+        className="flex flex-wrap items-center gap-2 text-xs font-semibold"
+        role="group"
+        aria-label="Resumo rápido de acertos, erros e omissões"
+      >
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-100 text-green-700 border border-green-300">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{finalCorrect} {finalCorrect === 1 ? 'correta' : 'corretas'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-100 text-red-700 border border-red-300">
+          <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{incorrectCount} {incorrectCount === 1 ? 'incorreta' : 'incorretas'}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700 border border-amber-300 border-dashed">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{missingCount || visualCounts.missing} {(missingCount || visualCounts.missing) === 1 ? 'omitida' : 'omitidas'}</span>
+        </span>
       </div>
 
       {/* Banner de Congratulações para Submissão 100% Perfeita (Cenário 2) */}
@@ -205,7 +234,11 @@ export default function CorrectionFeedbackPanel({
                 const isTooltipOpen = activeTooltipIndex === idx;
 
                 return (
-                  <span key={idx} className="relative inline-flex">
+                  <span
+                    key={idx}
+                    className="relative inline-flex flex-wrap items-center gap-1"
+                    data-testid="incorrect-token-group"
+                  >
                     <button
                       type="button"
                       onClick={() => toggleTooltip(idx)}
@@ -220,6 +253,18 @@ export default function CorrectionFeedbackPanel({
                       <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{token.word}</span>
                     </button>
+
+                    {/* Sugestão ortográfica correta visível imediatamente ao lado (DA-USA-I1-002 / SCRUM-19) */}
+                    {token.expected && (
+                      <span
+                        data-testid="inline-correction-suggestion"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs sm:text-sm font-bold bg-green-50 text-green-800 border border-green-300 break-words"
+                        aria-label={`Grafia correta: ${token.expected}`}
+                      >
+                        <ArrowRight className="w-3 h-3 shrink-0 text-green-700" aria-hidden="true" />
+                        <span>{token.expected}</span>
+                      </span>
+                    )}
 
                     {isTooltipOpen && (
                       <span
@@ -296,21 +341,21 @@ export default function CorrectionFeedbackPanel({
         </div>
       </div>
 
-      {/* Legenda Cromática */}
+      {/* Legenda Visual e Iconográfica acessível para daltonismo (DA-USA-I1-002 / SCRUM-19) */}
       <div
         className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1"
-        aria-hidden="true"
+        aria-label="Legenda visual e iconográfica da correção"
       >
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+          <CheckCircle2 className="w-3.5 h-3.5 text-green-600 shrink-0" aria-hidden="true" />
           <span>Correta</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
-          <span>Incorreta / Excedente</span>
+          <XCircle className="w-3.5 h-3.5 text-red-600 shrink-0" aria-hidden="true" />
+          <span>Incorreta / Excedente (grafia correta ao lado)</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
           <span>Omitida no gabarito</span>
         </div>
       </div>

@@ -66,3 +66,79 @@ export const computeWordDiff = (attempt = '', solution = '') => {
 
   return items;
 };
+
+/**
+ * Driver Arquitetural DA-USA-I1-002 (SCRUM-19):
+ * Constrói metadados visuais e iconográficos (independentes apenas de cor,
+ * atendendo usuários com daltonismo) além dos contadores rápidos de diagnóstico
+ * para compreensão imediata (< 3s) na correção ortográfica.
+ */
+export const buildVisualFeedbackSummary = (tokens = []) => {
+  const safeTokens = Array.isArray(tokens) ? tokens : [];
+
+  let correctCount = 0;
+  let incorrectCount = 0;
+  let missingCount = 0;
+  let extraCount = 0;
+
+  const annotatedTokens = safeTokens.map((token) => {
+    const rawStatus = token?.status || 'correct';
+    const word = token?.word ?? token?.text ?? null;
+    const expected = token?.expected ?? null;
+
+    if (rawStatus === 'correct') {
+      correctCount += 1;
+      return {
+        displayWord: word ?? expected ?? '',
+        expectedWord: expected ?? word ?? '',
+        status: 'correct',
+        iconType: 'check',
+        hasInlineSuggestion: false,
+        suggestionText: null,
+        isExtra: false,
+      };
+    }
+
+    if (rawStatus === 'missing' || rawStatus === 'omission') {
+      missingCount += 1;
+      const missingWord = expected ?? word ?? '';
+      return {
+        displayWord: missingWord,
+        expectedWord: missingWord,
+        status: 'missing',
+        iconType: 'alert',
+        hasInlineSuggestion: false,
+        suggestionText: null,
+        isExtra: false,
+      };
+    }
+
+    const isExtra = token?.is_extra ?? (expected === null || expected === undefined || expected === '');
+    if (isExtra) {
+      extraCount += 1;
+    } else {
+      incorrectCount += 1;
+    }
+
+    return {
+      displayWord: word ?? '',
+      expectedWord: isExtra ? null : expected,
+      status: 'incorrect',
+      iconType: 'x',
+      hasInlineSuggestion: !isExtra && Boolean(expected),
+      suggestionText: !isExtra && expected ? expected : null,
+      isExtra,
+    };
+  });
+
+  return {
+    tokens: annotatedTokens,
+    counts: {
+      correct: correctCount,
+      incorrect: incorrectCount,
+      missing: missingCount,
+      extra: extraCount,
+      totalErrors: incorrectCount + missingCount + extraCount,
+    },
+  };
+};
