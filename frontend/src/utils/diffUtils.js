@@ -142,3 +142,25 @@ export const buildVisualFeedbackSummary = (tokens = []) => {
     },
   };
 };
+
+/**
+ * Driver Arquitetural DA-DES-DEV-002 (SCRUM-26):
+ * Orçamento estrito de latência ponta a ponta (< 300ms) para requisição,
+ * processamento e pintura visual do feedback de correção na tela.
+ */
+export const PERFORMANCE_BUDGET_MS = 300;
+
+export const evaluateFeedbackLatency = (
+  startMs,
+  endMs,
+  budgetMs = PERFORMANCE_BUDGET_MS
+) => {
+  const safeStart = Number.isFinite(startMs) ? startMs : 0;
+  const safeEnd = Number.isFinite(endMs) ? endMs : safeStart;
+  const elapsedMs = Number(Math.max(0, safeEnd - safeStart).toFixed(2));
+  return {
+    elapsedMs,
+    budgetMs,
+    withinBudget: elapsedMs < budgetMs,
+  };
+};

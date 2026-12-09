@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Settings,
@@ -16,6 +16,7 @@ import AnswerInputBox from '../components/AnswerInputBox';
 import CorrectionFeedbackPanel from '../components/CorrectionFeedbackPanel';
 import ChallengeVideoPlayer from '../components/ChallengeVideoPlayer';
 import { challengeService } from '../services/api';
+import { evaluateFeedbackLatency } from '../utils/diffUtils.js';
 import { useMediaKeyboardShortcuts } from '../hooks/useMediaKeyboardShortcuts';
 
 // SCRUM-191: Cache em memória para transições instantâneas entre rotas (evita recarregamento ao voltar de Configurações)
@@ -170,9 +171,18 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setIsSubmitting(true);
     setSubmitError(null);
 
+    // Driver DA-DES-DEV-002 (SCRUM-26): medição ponta a ponta (requisição + processamento + pintura < 300ms)
+    const submitStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('dictadle:submit-start');
+    }
+
     try {
       const response = await challengeService.submitTranscription(challenge.id, cleanText);
       const data = response.data || {};
+      const responseEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const initialLatency = evaluateFeedbackLatency(submitStartMs, responseEndMs);
+
       setSubmittedAnswer(data.attempt?.submitted_transcript || cleanText);
       setOfficialTranscript(data.transcript_official || null);
       setCorrectionResult({
@@ -180,12 +190,38 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         words_total: data.words_total ?? null,
         words_correct: data.words_correct ?? null,
         edit_distance: data.edit_distance ?? null,
+        execution_time_ms: data.execution_time_ms ?? null,
+        total_processing_time_ms: data.total_processing_time_ms ?? null,
+        feedback_latency_ms: initialLatency.elapsedMs,
         is_perfect: Boolean(data.is_perfect),
         diff: Array.isArray(data.diff) ? data.diff : null,
         comparison: Array.isArray(data.comparison) ? data.comparison : null,
         student_tokens: Array.isArray(data.student_tokens) ? data.student_tokens : null,
         official_tokens: Array.isArray(data.official_tokens) ? data.official_tokens : null,
       });
+
+      // Captura o instante real de pintura do frame no navegador (Chrome DevTools Performance)
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          const paintEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const paintLatency = evaluateFeedbackLatency(submitStartMs, paintEndMs);
+          if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+            performance.mark('dictadle:feedback-painted');
+            try {
+              performance.measure(
+                'dictadle:correction-feedback',
+                'dictadle:submit-start',
+                'dictadle:feedback-painted'
+              );
+            } catch {
+              // Ignora caso a marca inicial tenha sido limpa entre submissões
+            }
+          }
+          setCorrectionResult((prev) =>
+            prev ? { ...prev, feedback_latency_ms: paintLatency.elapsedMs } : prev
+          );
+        });
+      }
     } catch (err) {
       const msg =
         err.response?.data?.error ||
@@ -197,12 +233,12 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     }
   };
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     setSubmittedAnswer(null);
     setOfficialTranscript(null);
     setCorrectionResult(null);
     setSubmitError(null);
-  };
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -407,6 +443,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
               wordsCorrect={correctionResult?.words_correct ?? null}
               wordsTotal={correctionResult?.words_total ?? null}
               isPerfect={Boolean(correctionResult?.is_perfect)}
+              feedbackLatencyMs={correctionResult?.feedback_latency_ms ?? null}
               onReset={handleReset}
             />
 
