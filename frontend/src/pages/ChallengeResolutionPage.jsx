@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Settings,
   LogOut,
@@ -59,6 +59,14 @@ if (typeof window !== 'undefined') {
  */
 export default function ChallengeResolutionPage({ currentUser, onNavigateToSettings, onLogout }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+
+  const rawRequestedChallengeId =
+    searchParams.get('challengeId') || location.state?.challengeId;
+  const requestedChallengeId = rawRequestedChallengeId
+    ? Number(rawRequestedChallengeId)
+    : null;
 
   const [challengesList, setChallengesList] = useState(challengesMemoryCache || []);
   const [currentIndex, setCurrentIndex] = useState(currentChallengeIndexCache || 0);
@@ -96,7 +104,40 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
       if (list.length > 0) {
         challengesMemoryCache = list;
         setChallengesList(list);
-        setChallenge((prev) => prev || list[0]);
+        if (Number.isInteger(requestedChallengeId) && requestedChallengeId > 0) {
+          const targetIdx = list.findIndex(
+            (item) => Number(item.id) === requestedChallengeId
+          );
+          if (targetIdx >= 0) {
+            currentChallengeIndexCache = targetIdx;
+            setCurrentIndex(targetIdx);
+            setChallenge(list[targetIdx]);
+            setSubmittedAnswer(null);
+            setOfficialTranscript(null);
+            setCorrectionResult(null);
+            setSubmitError(null);
+          } else {
+            try {
+              const specificRes = await challengeService.getPlayback(requestedChallengeId);
+              if (specificRes.data) {
+                const augmentedList = [specificRes.data, ...list];
+                challengesMemoryCache = augmentedList;
+                currentChallengeIndexCache = 0;
+                setChallengesList(augmentedList);
+                setCurrentIndex(0);
+                setChallenge(specificRes.data);
+                setSubmittedAnswer(null);
+                setOfficialTranscript(null);
+                setCorrectionResult(null);
+                setSubmitError(null);
+              }
+            } catch (specificErr) {
+              setChallenge((prev) => prev || list[0]);
+            }
+          }
+        } else {
+          setChallenge((prev) => prev || list[0]);
+        }
       } else {
         const res = await challengeService.getDailyPlayback();
         const singleList = [res.data];
@@ -124,7 +165,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
 
   useEffect(() => {
     loadChallengeData();
-  }, []);
+  }, [requestedChallengeId]);
 
   const handleSelectChallenge = (index) => {
     if (index >= 0 && index < challengesList.length) {

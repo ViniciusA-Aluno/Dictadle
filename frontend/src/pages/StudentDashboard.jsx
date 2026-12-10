@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Settings,
@@ -20,9 +20,11 @@ import {
 import DictadleLogo from '../components/DictadleLogo';
 import DashboardKpiGrid from '../components/DashboardKpiGrid';
 import DashboardChartsSection from '../components/DashboardChartsSection';
+import ChallengeHistorySection from '../components/ChallengeHistorySection';
 import WeakWordsCard from '../components/WeakWordsCard';
 import ClearHistoryModal from '../components/ClearHistoryModal';
 import { challengeService, dashboardService, attemptService } from '../services/api';
+import { HISTORY_DEFAULT_PER_PAGE } from '../utils/attemptHistory';
 
 const EMPTY_DASHBOARD_STATS = {
   total_attempts: 0,
@@ -42,6 +44,7 @@ const EMPTY_DASHBOARD_STATS = {
 
 export default function StudentDashboard({ currentUser, onNavigateToSettings, onLogout }) {
   const navigate = useNavigate();
+  const challengeHistoryRef = useRef(null);
 
   const [dashboardStats, setDashboardStats] = useState(EMPTY_DASHBOARD_STATS);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
@@ -65,6 +68,20 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
   });
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [summaryError, setSummaryError] = useState(null);
+
+  const [historyData, setHistoryData] = useState({
+    attempts: [],
+    page: 1,
+    per_page: HISTORY_DEFAULT_PER_PAGE,
+    total: 0,
+    pages: 0,
+    has_next: false,
+    has_prev: false,
+  });
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyDifficulty, setHistoryDifficulty] = useState('all');
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [historyError, setHistoryError] = useState(null);
 
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isClearingHistory, setIsClearingHistory] = useState(false);
@@ -129,11 +146,71 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
     }
   }, []);
 
+  const fetchChallengeHistory = useCallback(async (pageToLoad, difficultyFilter) => {
+    setIsLoadingHistory(true);
+    setHistoryError(null);
+    try {
+      const params = {
+        page: pageToLoad,
+        per_page: HISTORY_DEFAULT_PER_PAGE,
+      };
+      if (difficultyFilter && difficultyFilter !== 'all') {
+        params.difficulty = difficultyFilter;
+      }
+      const res = await attemptService.getMyAttempts(params);
+      const data = res.data || {};
+      setHistoryData({
+        attempts: data.attempts || [],
+        page: data.page ?? pageToLoad,
+        per_page: data.per_page ?? HISTORY_DEFAULT_PER_PAGE,
+        total: data.total ?? 0,
+        pages: data.pages ?? 0,
+        has_next: Boolean(data.has_next),
+        has_prev: Boolean(data.has_prev),
+      });
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Não foi possível carregar o histórico de desafios no momento.';
+      setHistoryError(msg);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchDashboardStats();
     fetchWeakWords();
     fetchAttemptsSummary();
   }, [fetchDashboardStats, fetchWeakWords, fetchAttemptsSummary]);
+
+  useEffect(() => {
+    fetchChallengeHistory(historyPage, historyDifficulty);
+  }, [fetchChallengeHistory, historyPage, historyDifficulty]);
+
+  const handleHistoryPageChange = (newPage) => {
+    if (newPage < 1 || isLoadingHistory) return;
+    setHistoryPage(newPage);
+  };
+
+  const handleHistoryDifficultyChange = (newDifficulty) => {
+    setHistoryDifficulty(newDifficulty);
+    setHistoryPage(1);
+  };
+
+  const handleRedoChallenge = (challengeId) => {
+    if (challengeId) {
+      navigate(`/challenge?challengeId=${challengeId}`, {
+        state: { challengeId },
+      });
+    } else {
+      navigate('/challenge');
+    }
+  };
+
+  const handleScrollToHistory = () => {
+    challengeHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const handleOpenClearModal = () => {
     setClearHistoryError(null);
@@ -158,6 +235,8 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
       );
       await Promise.all([fetchAttemptsSummary(), fetchWeakWords()]);
       await fetchDashboardStats();
+      setHistoryPage(1);
+      await fetchChallengeHistory(1, historyDifficulty);
     } catch (err) {
       const msg =
         err.response?.data?.error ||
@@ -235,6 +314,15 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
             >
               <Play className="w-4 h-4" aria-hidden="true" />
               <span>Ir para Desafios</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleScrollToHistory}
+              className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl transition flex items-center gap-2 cursor-pointer"
+            >
+              <History className="w-4 h-4" aria-hidden="true" />
+              <span>Ver Histórico</span>
             </button>
 
             <button
@@ -369,8 +457,7 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
               <span>Carregando indicadores pessoais...</span>
             </div>
           ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center gap-3">
                   <div className="p-2.5 bg-indigo-100 text-indigo-700 rounded-xl">
                     <BarChart3 className="w-4 h-4" aria-hidden="true" />
@@ -407,36 +494,28 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
                   </div>
                 </div>
               </div>
-
-              {attemptsSummary.attempts.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200/70 rounded-2xl p-4 text-center">
-                  Nenhuma tentativa ativa no histórico pessoal. Complete um desafio para iniciar seu novo ciclo de estudo.
-                </p>
-              ) : (
-                <ul className="space-y-2" aria-label="Histórico recente de tentativas">
-                  {attemptsSummary.attempts.slice(0, 5).map((attempt) => (
-                    <li
-                      key={attempt.id}
-                      className="p-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-800 truncate">
-                          {attempt.challenge_title || `Desafio #${attempt.challenge_id}`}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {attempt.words_correct}/{attempt.words_total} palavras corretas
-                        </p>
-                      </div>
-                      <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 font-bold rounded-full flex-shrink-0">
-                        {attempt.accuracy_percentage ?? 0}%
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
           )}
         </section>
+
+        {/* Histórico Paginado de Desafios (SCRUM-100 / SCRUM-207) */}
+        <div ref={challengeHistoryRef} id="challenge-history-section" className="scroll-mt-6">
+          <ChallengeHistorySection
+            attempts={historyData.attempts}
+            page={historyData.page}
+            perPage={historyData.per_page}
+            total={historyData.total}
+            pages={historyData.pages}
+            hasNext={historyData.has_next}
+            hasPrev={historyData.has_prev}
+            difficulty={historyDifficulty}
+            isLoading={isLoadingHistory}
+            error={historyError}
+            onPageChange={handleHistoryPageChange}
+            onDifficultyChange={handleHistoryDifficultyChange}
+            onRetry={() => fetchChallengeHistory(historyPage, historyDifficulty)}
+            onRedoChallenge={handleRedoChallenge}
+          />
+        </div>
 
         {/* Card Palavras para Revisar (SCRUM-119 / SCRUM-210) */}
         <WeakWordsCard

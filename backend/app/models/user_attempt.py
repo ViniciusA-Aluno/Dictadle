@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from app.extensions import db
+from app.services.datetime_utils import to_utc_isoformat
 
 
 class UserAttempt(db.Model):
@@ -66,6 +67,6 @@ class UserAttempt(db.Model):
             "edit_distance": self.edit_distance,
             "time_spent_seconds": self.time_spent_seconds,
             "replays_used": self.replays_used,
-            "archived_at": self.archived_at.isoformat() if self.archived_at else None,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "archived_at": to_utc_isoformat(self.archived_at),
+            "created_at": to_utc_isoformat(self.created_at),
         }
