@@ -92,6 +92,7 @@ export const dashboardService = {
 
 export const attemptService = {
   getMyAttemptsSummary: () => api.get('/attempts/me'),
+  getMyAttempts: (params = {}) => api.get('/attempts/me', { params }),
   clearMyHistory: () => api.delete('/attempts/me'),
   archiveAttempt: (attemptId) => api.delete(`/attempts/${attemptId}`),
 };

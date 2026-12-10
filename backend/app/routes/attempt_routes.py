@@ -45,13 +45,34 @@ def _extract_forbidden_target_user_id(current_user_id: int) -> bool:
 @attempt_bp.route("/me", methods=["GET"])
 def get_my_attempts_summary():
     """
-    Retorna resumo pessoal de estudo e tentativas recentes não arquivadas do estudante autenticado.
+    Retorna indicadores pessoais e histórico paginado de tentativas ativas (não arquivadas)
+    do estudante autenticado (SCRUM-100 / SCRUM-206 / SCRUM-103).
+
+    Query params opcionais:
+    - page: número da página (padrão 1)
+    - per_page: itens por página (padrão 10, máximo 100)
+    - difficulty: filtro opcional por dificuldade (easy, medium, hard)
     """
     user, auth_error = get_authenticated_user()
     if auth_error:
         return auth_error
 
-    summary = AttemptHistoryService.get_personal_summary(user_id=user.id)
+    raw_difficulty = request.args.get("difficulty")
+    normalized_difficulty, difficulty_error = AttemptHistoryService.normalize_difficulty_filter(
+        raw_difficulty
+    )
+    if difficulty_error:
+        return jsonify({"error": difficulty_error}), 400
+
+    page = request.args.get("page", 1)
+    per_page = request.args.get("per_page", AttemptHistoryService.DEFAULT_RECENT_LIMIT)
+
+    summary = AttemptHistoryService.get_personal_summary(
+        user_id=user.id,
+        page=page,
+        per_page=per_page,
+        difficulty=normalized_difficulty,
+    )
     return jsonify(summary), 200
 
 

@@ -1,28 +1,75 @@
 """
-Serviço de gerenciamento e arquivamento lógico (soft delete) do histórico pessoal
-de tentativas do estudante (SCRUM-103 / SCRUM-212).
+Serviço de gerenciamento, listagem paginada e arquivamento lógico (soft delete) do histórico pessoal
+de tentativas do estudante (SCRUM-100 / SCRUM-206 / SCRUM-103 / SCRUM-212).
 
-Garante isolamento competitivo (fair play): as tentativas arquivadas recebem
-timestamp `archived_at` e deixam de aparecer nos indicadores pessoais do Dashboard,
-sem apagar os registros físicos usados para integridade de ranking e trava de desafios diários.
+Garante isolamento estrito por `user_id` e isolamento competitivo (fair play):
+as tentativas arquivadas recebem timestamp `archived_at` e deixam de aparecer nos indicadores
+e histórico pessoal do Dashboard, sem apagar os registros físicos usados para integridade de ranking
+e trava de desafios diários.
 """
+import math
 from datetime import datetime, timezone
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from sqlalchemy import func
 from app.extensions import db
 from app.models.challenge import Challenge
 from app.models.user_attempt import UserAttempt
+from app.services.datetime_utils import to_utc_isoformat
+from app.services.validators import sanitize_pagination_params
 
 
 class AttemptHistoryService:
     DEFAULT_RECENT_LIMIT = 10
+    MAX_PER_PAGE = 100
+    VALID_DIFFICULTIES = ("easy", "medium", "hard")
 
     @classmethod
-    def get_personal_summary(cls, user_id: int, limit: int = DEFAULT_RECENT_LIMIT) -> Dict:
+    def normalize_difficulty_filter(
+        cls,
+        raw_difficulty: Optional[str],
+    ) -> Tuple[Optional[str], Optional[str]]:
         """
-        Retorna os indicadores pessoais de estudo e tentativas recentes considerando
-        exclusivamente tentativas ativas (archived_at IS NULL).
+        Valida e normaliza o filtro opcional de dificuldade (SCRUM-100 / SCRUM-206).
+        Aceita None, string vazia ou 'all' como ausência de filtro.
         """
+        if raw_difficulty is None:
+            return None, None
+
+        cleaned = str(raw_difficulty).strip().lower()
+        if not cleaned or cleaned == "all":
+            return None, None
+
+        if cleaned not in cls.VALID_DIFFICULTIES:
+            return (
+                None,
+                "Filtro de dificuldade inválido. Valores aceitos: easy, medium ou hard.",
+            )
+
+        return cleaned, None
+
+    @classmethod
+    def get_personal_summary(
+        cls,
+        user_id: int,
+        limit: int = DEFAULT_RECENT_LIMIT,
+        page: Any = 1,
+        per_page: Any = None,
+        difficulty: Optional[str] = None,
+    ) -> Dict:
+        """
+        Retorna os indicadores pessoais de estudo e o histórico paginado de tentativas
+        considerando exclusivamente tentativas ativas (archived_at IS NULL) pertencentes
+        ao usuário autenticado (isolamento estrito por user_id).
+        """
+        effective_per_page = per_page if per_page is not None else limit
+        clean_page, clean_per_page = sanitize_pagination_params(
+            page=page,
+            per_page=effective_per_page,
+            default_per_page=cls.DEFAULT_RECENT_LIMIT,
+            max_per_page=cls.MAX_PER_PAGE,
+        )
+        normalized_difficulty, _ = cls.normalize_difficulty_filter(difficulty)
+
         active_filter = (
             UserAttempt.user_id == user_id,
             UserAttempt.archived_at.is_(None),
@@ -51,19 +98,41 @@ class AttemptHistoryService:
             .one()
         )
 
-        recent_rows = (
-            db.session.query(UserAttempt, Challenge.title.label("challenge_title"))
+        history_query = (
+            db.session.query(
+                UserAttempt,
+                Challenge.title.label("challenge_title"),
+                Challenge.difficulty.label("challenge_difficulty"),
+                Challenge.accent.label("challenge_accent"),
+            )
             .outerjoin(Challenge, UserAttempt.challenge_id == Challenge.id)
             .filter(*active_filter)
+        )
+
+        if normalized_difficulty:
+            history_query = history_query.filter(
+                func.lower(Challenge.difficulty) == normalized_difficulty
+            )
+
+        total = int(history_query.count() or 0)
+        pages = math.ceil(total / clean_per_page) if total > 0 else 0
+        has_next = clean_page < pages
+        has_prev = clean_page > 1 and pages > 0
+
+        recent_rows = (
+            history_query
             .order_by(UserAttempt.created_at.desc(), UserAttempt.id.desc())
-            .limit(limit)
+            .offset((clean_page - 1) * clean_per_page)
+            .limit(clean_per_page)
             .all()
         )
 
         recent_attempts = []
-        for attempt, challenge_title in recent_rows:
+        for attempt, challenge_title, challenge_difficulty, challenge_accent in recent_rows:
             item = attempt.to_dict()
             item["challenge_title"] = challenge_title
+            item["challenge_difficulty"] = challenge_difficulty
+            item["challenge_accent"] = challenge_accent
             recent_attempts.append(item)
 
         total_attempts = int(agg.total_attempts or 0)
@@ -79,11 +148,14 @@ class AttemptHistoryService:
             "words_correct": int(agg.words_correct or 0),
             "words_total": int(agg.words_total or 0),
             "archived_attempts_count": int(archived_agg.archived_count or 0),
-            "last_archived_at": (
-                archived_agg.last_archived_at.isoformat()
-                if archived_agg.last_archived_at
-                else None
-            ),
+            "last_archived_at": to_utc_isoformat(archived_agg.last_archived_at),
+            "page": clean_page,
+            "per_page": clean_per_page,
+            "total": total,
+            "pages": pages,
+            "has_next": has_next,
+            "has_prev": has_prev,
+            "difficulty": normalized_difficulty,
             "attempts": recent_attempts,
         }
 

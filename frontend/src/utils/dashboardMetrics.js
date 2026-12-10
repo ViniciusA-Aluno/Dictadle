@@ -57,9 +57,15 @@ export function formatAccuracy(value) {
   return `${formatted}%`;
 }
 
+const NAIVE_ISO_DATETIME_REGEX = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
 export function formatTrendDate(isoString, includeTime = false) {
   if (!isoString) return '—';
-  const date = new Date(isoString);
+  const raw = String(isoString).trim();
+  const normalized = NAIVE_ISO_DATETIME_REGEX.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw;
+  const date = new Date(normalized);
   if (Number.isNaN(date.getTime())) return '—';
 
   const day = String(date.getDate()).padStart(2, '0');

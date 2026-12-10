@@ -13,6 +13,7 @@ from typing import Iterable, Optional
 from app.extensions import db
 from app.models.challenge import Challenge
 from app.models.user_attempt import UserAttempt
+from app.services.datetime_utils import to_utc_isoformat
 
 DIFFICULTY_ORDER = {"easy": 0, "medium": 1, "hard": 2}
 RECENT_TREND_LIMIT = 10
@@ -208,7 +209,7 @@ class AnalyticsService:
                 "accuracy_percentage": round(float(row.accuracy_percentage), 2)
                 if row.accuracy_percentage is not None
                 else 0.0,
-                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "created_at": to_utc_isoformat(row.created_at),
             }
             for row in recent_rows
         ]
