@@ -1,9 +1,9 @@
-Q-01 : <A preencher>
-Q-02 : <A preencher>
-Q-03 : <A preencher>
-Q-04 : <A preencher>
-Q-05 : <A preencher>
-Q-06 : <A preencher>
-Q-07 : <A preencher>
-Q-08 : <A preencher>
-Q-09 : <A preencher>
+Q-01 : 94% (CI gate aprovado no run 48448931419; 427 testes backend)
+Q-02 : 100% (513 aprovados: 427 backend + 86 frontend, 0 falhas)
+Q-03 : 100% (6/6 USs + 2/2 Drivers da Sprint 4 com Gherkin no Jira)
+Q-04 : 100% (PRs #39 a #47 revisados antes do merge)
+Q-05 : 1.3 min (75s no run 48448931419 do GitHub Actions)
+Q-06 : 0
+Q-07 : 1.68 ms servidor / 3.04 ms HTTP p95 (pior caso GET 3.28 ms; DA-DES-DEV-002 < 300 ms)
+Q-08 : 100% (HTTP 400/401/403/404/422 e ownership JWT validados nas rotas da S4)
+Q-09 : 100% (README.md, docs/README.md e estrutura docs/release-3/ atualizados)
