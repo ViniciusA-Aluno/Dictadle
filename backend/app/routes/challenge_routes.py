@@ -206,6 +206,18 @@ def update_challenge(challenge_id: int):
         "challenge": challenge.to_admin_dict()
     }), 200
 
+def _build_playback_response(payload: dict, elapsed_ms: float, status_code: int = 200):
+    """
+    Constrói resposta otimizada para metadados de reprodução (SCRUM-25 / DA-DES-I2-01):
+    - Server-Timing: permite auditoria direta da latência de entrega dos metadados do clipe.
+    - Cache-Control: cache privado curto com stale-while-revalidate reduzindo latência em trocas/reaberturas.
+    """
+    response = make_response(jsonify(payload), status_code)
+    response.headers["Server-Timing"] = f"playback-meta;dur={elapsed_ms:.2f}"
+    response.headers["Cache-Control"] = "private, max-age=60, stale-while-revalidate=120"
+    return response
+
+
 @challenge_bp.route("/<int:challenge_id>/playback", methods=["GET"])
 def get_challenge_playback(challenge_id: int):
     """
@@ -213,6 +225,7 @@ def get_challenge_playback(challenge_id: int):
     Retorna os metadados necessários para o player IFrame reproduzir o recorte de mídia.
     Exige autenticação JWT válida e nunca expõe a transcrição oficial (transcript_official).
     """
+    started_at = time.perf_counter()
     user, auth_error = get_authenticated_user()
     if auth_error:
         return auth_error
@@ -224,13 +237,15 @@ def get_challenge_playback(challenge_id: int):
     if not challenge.youtube_video_id:
         return jsonify({"error": "Mídia do desafio corrompida ou inválida"}), 422
 
-    return jsonify(challenge.to_playback_dict()), 200
+    elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+    return _build_playback_response(challenge.to_playback_dict(), elapsed_ms, 200)
 
 @challenge_bp.route("/daily/playback", methods=["GET"])
 def get_daily_challenge_playback():
     """
     Endpoint de conveniência para obter a reprodução do desafio diário ativo.
     """
+    started_at = time.perf_counter()
     user, auth_error = get_authenticated_user()
     if auth_error:
         return auth_error
@@ -239,7 +254,8 @@ def get_daily_challenge_playback():
     if not challenge:
         return jsonify({"error": "Desafio não encontrado"}), 404
 
-    return jsonify(challenge.to_playback_dict()), 200
+    elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+    return _build_playback_response(challenge.to_playback_dict(), elapsed_ms, 200)
 
 @challenge_bp.route("/active", methods=["GET"])
 def list_active_challenges():
@@ -247,15 +263,17 @@ def list_active_challenges():
     Retorna a lista de desafios ativos para reprodução pelo estudante.
     Em estrita conformidade com a política Anti-Cheat (nunca expõe transcript_official).
     """
+    started_at = time.perf_counter()
     user, auth_error = get_authenticated_user()
     if auth_error:
         return auth_error
 
     challenges = Challenge.query.filter_by(is_active=True).order_by(Challenge.id.asc()).all()
-    return jsonify({
+    elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+    return _build_playback_response({
         "challenges": [c.to_playback_dict() for c in challenges],
         "total": len(challenges)
-    }), 200
+    }, elapsed_ms, 200)
 
 
 @challenge_bp.route("/<int:challenge_id>/submit", methods=["POST"])

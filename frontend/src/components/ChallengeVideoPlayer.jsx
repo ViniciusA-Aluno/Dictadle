@@ -34,6 +34,8 @@ export default function ChallengeVideoPlayer({
     duration,
     progressPercent,
     errorCode,
+    ttffMs,
+    bufferingEventsFirst5s,
     playVideo,
     pauseVideo,
     togglePlay,
@@ -60,6 +62,8 @@ export default function ChallengeVideoPlayer({
       seekRelative,
       isPlaying,
       isReady,
+      ttffMs,
+      bufferingEventsFirst5s,
     };
   }
 
@@ -77,6 +81,8 @@ export default function ChallengeVideoPlayer({
   return (
     <section
       aria-label={`Reprodutor de vídeo: ${title}`}
+      data-ttff-ms={ttffMs !== null ? String(ttffMs) : undefined}
+      data-buffering-first-5s={String(bufferingEventsFirst5s)}
       className="w-full space-y-2"
     >
       {/* Container de Reprodução de Vídeo (16:9) */}
