@@ -10,6 +10,8 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  RotateCcw,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
 import AnswerInputBox from '../components/AnswerInputBox';
@@ -17,6 +19,10 @@ import CorrectionFeedbackPanel from '../components/CorrectionFeedbackPanel';
 import ChallengeVideoPlayer from '../components/ChallengeVideoPlayer';
 import { challengeService } from '../services/api';
 import { evaluateFeedbackLatency } from '../utils/diffUtils.js';
+import {
+  createTelemetryTracker,
+  formatTelemetryDuration,
+} from '../utils/challengeTelemetry';
 import { useMediaKeyboardShortcuts } from '../hooks/useMediaKeyboardShortcuts';
 
 // SCRUM-191: Cache em memória para transições instantâneas entre rotas (evita recarregamento ao voltar de Configurações)
@@ -81,10 +87,36 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
   const [officialTranscript, setOfficialTranscript] = useState(null);
   const [correctionResult, setCorrectionResult] = useState(null);
   const [submitError, setSubmitError] = useState(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [replaysUsed, setReplaysUsed] = useState(0);
 
   const playerControlsRef = useRef(null);
   const answerTextareaRef = useRef(null);
   const isSubmittingRef = useRef(false);
+  const telemetryTrackerRef = useRef(createTelemetryTracker(Date.now()));
+
+  const resetAttemptTelemetry = useCallback(() => {
+    telemetryTrackerRef.current.reset(Date.now());
+    setElapsedSeconds(0);
+    setReplaysUsed(0);
+  }, []);
+
+  const handleReplayTriggered = useCallback(() => {
+    const nextReplays = telemetryTrackerRef.current.recordReplay();
+    setReplaysUsed(nextReplays);
+  }, []);
+
+  // Cronômetro automático por desafio ativo (SCRUM-216 / SCRUM-232)
+  useEffect(() => {
+    if (!challenge?.id) return undefined;
+
+    resetAttemptTelemetry();
+    const intervalId = window.setInterval(() => {
+      setElapsedSeconds(telemetryTrackerRef.current.getElapsedSeconds(Date.now()));
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [challenge?.id, resetAttemptTelemetry]);
 
   // Carrega lista de desafios ativos para permitir navegação fluida
   const loadChallengeData = async () => {
@@ -176,6 +208,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
       setOfficialTranscript(null);
       setCorrectionResult(null);
       setSubmitError(null);
+      resetAttemptTelemetry();
     }
   };
 
@@ -212,6 +245,11 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setIsSubmitting(true);
     setSubmitError(null);
 
+    // Telemetria real da tentativa: pausa o cronômetro ao submeter (SCRUM-216 / SCRUM-232)
+    const timeSpentSeconds = telemetryTrackerRef.current.pause(Date.now());
+    const replaysCount = telemetryTrackerRef.current.getReplaysUsed();
+    setElapsedSeconds(timeSpentSeconds);
+
     // Driver DA-DES-DEV-002 (SCRUM-26): medição ponta a ponta (requisição + processamento + pintura < 300ms)
     const submitStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
@@ -219,7 +257,11 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     }
 
     try {
-      const response = await challengeService.submitTranscription(challenge.id, cleanText);
+      const response = await challengeService.submitAttempt(challenge.id, {
+        submitted_transcript: cleanText,
+        time_spent_seconds: timeSpentSeconds,
+        replays_used: replaysCount,
+      });
       const data = response.data || {};
       const responseEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const initialLatency = evaluateFeedbackLatency(submitStartMs, responseEndMs);
@@ -264,6 +306,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         });
       }
     } catch (err) {
+      telemetryTrackerRef.current.resume(Date.now());
       const msg =
         err.response?.data?.error ||
         'Não foi possível enviar sua transcrição. Verifique sua conexão e tente novamente.';
@@ -279,7 +322,8 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setOfficialTranscript(null);
     setCorrectionResult(null);
     setSubmitError(null);
-  }, []);
+    resetAttemptTelemetry();
+  }, [resetAttemptTelemetry]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -380,6 +424,24 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
                     <span className="text-slate-400">
                       {challenge.duration}s
                     </span>
+                    <span
+                      data-testid="telemetry-timer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-semibold rounded-md"
+                      title="Tempo decorrido nesta tentativa"
+                      aria-label={`Tempo decorrido: ${elapsedSeconds} segundos`}
+                    >
+                      <Clock className="w-3 h-3" aria-hidden="true" />
+                      <span>{formatTelemetryDuration(elapsedSeconds)}</span>
+                    </span>
+                    <span
+                      data-testid="telemetry-replays"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md"
+                      title="Replays utilizados nesta tentativa"
+                      aria-label={`Replays utilizados: ${replaysUsed}`}
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>{replaysUsed}</span>
+                    </span>
                   </div>
                 )}
 
@@ -453,6 +515,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
                 startTime={challenge.start_time_seconds}
                 endTime={challenge.end_time_seconds}
                 title={challenge.title}
+                onReplayTriggered={handleReplayTriggered}
                 playerControlsRef={playerControlsRef}
                 onNavigateToCatalog={() => navigate('/dashboard')}
               />
