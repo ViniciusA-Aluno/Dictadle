@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { challengeService } from '../services/api';
+import { getLevelMeta, getCriteriaLabels } from '../utils/difficultyChecklist';
 import {
   Film,
   Search,
@@ -138,32 +139,36 @@ export default function ChallengesManager({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  // Badges de Dificuldade
-  const renderDifficultyBadge = (diff) => {
-    switch (diff) {
-      case 'easy':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Fácil
-          </span>
-        );
-      case 'hard':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-            Difícil
-          </span>
-        );
-      case 'medium':
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-            Médio
-          </span>
-        );
-    }
+  // Badges de Nível e Dificuldade (SCRUM-215)
+  const renderDifficultyBadge = (challengeOrDiff) => {
+    const isObj = challengeOrDiff && typeof challengeOrDiff === 'object';
+    const level = isObj ? challengeOrDiff.difficulty_level : null;
+    const diff = isObj ? challengeOrDiff.difficulty : challengeOrDiff;
+    const criteriaLabels = isObj ? getCriteriaLabels(challengeOrDiff.difficulty_criteria) : [];
+    const meta = getLevelMeta(level, diff);
+
+    return (
+      <div className="flex flex-col gap-1">
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border w-fit ${meta.badgeClass}`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+          Nível {meta.level} • {meta.label}
+        </span>
+        {criteriaLabels.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {criteriaLabels.map((lbl) => (
+              <span
+                key={lbl}
+                className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium"
+              >
+                {lbl}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   // Contagens para os cards de resumo
@@ -509,7 +514,7 @@ export default function ChallengesManager({
 
                     {/* Dificuldade */}
                     <td className="py-3 px-4">
-                      {renderDifficultyBadge(c.difficulty)}
+                      {renderDifficultyBadge(c)}
                     </td>
 
                     {/* Sotaque */}
@@ -675,9 +680,9 @@ export default function ChallengesManager({
               <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-                    Dificuldade
+                    Nível & Critérios
                   </span>
-                  <div>{renderDifficultyBadge(selectedChallenge.difficulty)}</div>
+                  <div>{renderDifficultyBadge(selectedChallenge)}</div>
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">

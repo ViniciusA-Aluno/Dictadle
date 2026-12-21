@@ -115,6 +115,9 @@ def create_challenge():
         start_time_seconds=clean_data["start_time_seconds"],
         end_time_seconds=clean_data["end_time_seconds"],
         difficulty=clean_data["difficulty"],
+        difficulty_criteria=clean_data["difficulty_criteria"],
+        difficulty_score=clean_data["difficulty_score"],
+        difficulty_level=clean_data["difficulty_level"],
         accent=clean_data["accent"],
         transcript_official=clean_data["transcript_official"],
         is_active=True
@@ -182,6 +185,12 @@ def update_challenge(challenge_id: int):
         challenge.end_time_seconds = clean_data["end_time_seconds"]
     if "difficulty" in clean_data:
         challenge.difficulty = clean_data["difficulty"]
+    if "difficulty_criteria" in clean_data:
+        challenge.difficulty_criteria = clean_data["difficulty_criteria"]
+    if "difficulty_score" in clean_data:
+        challenge.difficulty_score = clean_data["difficulty_score"]
+    if "difficulty_level" in clean_data:
+        challenge.difficulty_level = clean_data["difficulty_level"]
     if "accent" in clean_data:
         challenge.accent = clean_data["accent"]
     if "transcript_official" in clean_data:
