@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { buildSubmissionPayload } from '../utils/challengeTelemetry';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -78,10 +79,13 @@ export const challengeService = {
   getPlayback: (challengeId) => api.get(`/challenges/${challengeId}/playback`),
   getDailyPlayback: () => api.get('/challenges/daily/playback'),
   getActiveChallenges: () => api.get('/challenges/active'),
-  submitTranscription: (challengeId, submittedTranscript) =>
-    api.post(`/challenges/${challengeId}/submit`, {
-      submitted_transcript: submittedTranscript,
-    }),
+  submitTranscription: (challengeId, submittedTranscript, telemetry) =>
+    api.post(
+      `/challenges/${challengeId}/submit`,
+      buildSubmissionPayload(submittedTranscript, telemetry)
+    ),
+  submitAttempt: (challengeId, payload) =>
+    api.post(`/challenges/${challengeId}/submit`, buildSubmissionPayload(payload)),
 };
 
 export const dashboardService = {

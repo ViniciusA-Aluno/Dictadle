@@ -18,6 +18,7 @@ export default function ChallengeVideoPlayer({
   endTime = 0,
   title = "Trecho do Desafio",
   onPlaybackEnd,
+  onReplayTriggered,
   onNavigateToCatalog,
   playerControlsRef = null,
 }) {
@@ -51,13 +52,20 @@ export default function ChallengeVideoPlayer({
     onPlaybackEnd,
   });
 
+  const handleReplay = () => {
+    replay();
+    if (typeof onReplayTriggered === 'function') {
+      onReplayTriggered();
+    }
+  };
+
   // Disponibiliza as ações de controle para ref externa (ex.: atalhos de teclado)
   if (playerControlsRef) {
     playerControlsRef.current = {
       playVideo,
       pauseVideo,
       togglePlay,
-      replay,
+      replay: handleReplay,
       rewind,
       seekRelative,
       isPlaying,
@@ -129,7 +137,7 @@ export default function ChallengeVideoPlayer({
         duration={duration}
         progressPercent={progressPercent}
         onTogglePlay={togglePlay}
-        onReplay={replay}
+        onReplay={handleReplay}
         onRewind={rewind}
         onSeekRelative={seekRelative}
       />

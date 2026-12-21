@@ -10,13 +10,21 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  RotateCcw,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
 import AnswerInputBox from '../components/AnswerInputBox';
 import CorrectionFeedbackPanel from '../components/CorrectionFeedbackPanel';
 import ChallengeVideoPlayer from '../components/ChallengeVideoPlayer';
+import ChallengeDifficultyBadges from '../components/ChallengeDifficultyBadges';
 import { challengeService } from '../services/api';
 import { evaluateFeedbackLatency } from '../utils/diffUtils.js';
+import { formatChallengeDifficultyPresentation } from '../utils/difficultyChecklist';
+import {
+  createTelemetryTracker,
+  formatTelemetryDuration,
+} from '../utils/challengeTelemetry';
 import { useMediaKeyboardShortcuts } from '../hooks/useMediaKeyboardShortcuts';
 
 // SCRUM-191: Cache em memória para transições instantâneas entre rotas (evita recarregamento ao voltar de Configurações)
@@ -81,10 +89,40 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
   const [officialTranscript, setOfficialTranscript] = useState(null);
   const [correctionResult, setCorrectionResult] = useState(null);
   const [submitError, setSubmitError] = useState(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [replaysUsed, setReplaysUsed] = useState(0);
 
   const playerControlsRef = useRef(null);
   const answerTextareaRef = useRef(null);
   const isSubmittingRef = useRef(false);
+  const telemetryTrackerRef = useRef(createTelemetryTracker(Date.now()));
+
+  const resetAttemptTelemetry = useCallback(() => {
+    telemetryTrackerRef.current.reset(Date.now());
+    setElapsedSeconds(0);
+    setReplaysUsed(0);
+  }, []);
+
+  const handleReplayTriggered = useCallback(() => {
+    const nextReplays = telemetryTrackerRef.current.recordReplay();
+    setReplaysUsed(nextReplays);
+  }, []);
+
+  // Cronômetro automático por desafio ativo (SCRUM-216 / SCRUM-232)
+  useEffect(() => {
+    if (!challenge?.id) return undefined;
+
+    resetAttemptTelemetry();
+    const intervalId = window.setInterval(() => {
+      setElapsedSeconds(telemetryTrackerRef.current.getElapsedSeconds(Date.now()));
+    }, 1000);
+
+    const difficultyPresentation = challenge
+    ? formatChallengeDifficultyPresentation(challenge)
+    : null;
+
+  return () => window.clearInterval(intervalId);
+  }, [challenge?.id, resetAttemptTelemetry]);
 
   // Carrega lista de desafios ativos para permitir navegação fluida
   const loadChallengeData = async () => {
@@ -176,6 +214,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
       setOfficialTranscript(null);
       setCorrectionResult(null);
       setSubmitError(null);
+      resetAttemptTelemetry();
     }
   };
 
@@ -212,6 +251,11 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setIsSubmitting(true);
     setSubmitError(null);
 
+    // Telemetria real da tentativa: pausa o cronômetro ao submeter (SCRUM-216 / SCRUM-232)
+    const timeSpentSeconds = telemetryTrackerRef.current.pause(Date.now());
+    const replaysCount = telemetryTrackerRef.current.getReplaysUsed();
+    setElapsedSeconds(timeSpentSeconds);
+
     // Driver DA-DES-DEV-002 (SCRUM-26): medição ponta a ponta (requisição + processamento + pintura < 300ms)
     const submitStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
@@ -219,7 +263,11 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     }
 
     try {
-      const response = await challengeService.submitTranscription(challenge.id, cleanText);
+      const response = await challengeService.submitAttempt(challenge.id, {
+        submitted_transcript: cleanText,
+        time_spent_seconds: timeSpentSeconds,
+        replays_used: replaysCount,
+      });
       const data = response.data || {};
       const responseEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const initialLatency = evaluateFeedbackLatency(submitStartMs, responseEndMs);
@@ -264,6 +312,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         });
       }
     } catch (err) {
+      telemetryTrackerRef.current.resume(Date.now());
       const msg =
         err.response?.data?.error ||
         'Não foi possível enviar sua transcrição. Verifique sua conexão e tente novamente.';
@@ -279,7 +328,12 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setOfficialTranscript(null);
     setCorrectionResult(null);
     setSubmitError(null);
-  }, []);
+    resetAttemptTelemetry();
+  }, [resetAttemptTelemetry]);
+
+  const difficultyPresentation = challenge
+    ? formatChallengeDifficultyPresentation(challenge)
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -353,71 +407,95 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
           {/* Coluna Esquerda: Título, Metadados, Player de Vídeo e Controles */}
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col space-y-2.5">
-            {/* Banner Informativo do Desafio com Metadados e Navegação */}
+            {/* Banner Informativo do Desafio com Metadados, Nível/Tags e Navegação (SCRUM-216 / SCRUM-233) */}
             <section
               aria-label="Informações do desafio"
-              className="flex flex-col sm:flex-row sm:items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-600 gap-2 shadow-xs"
+              className="flex flex-col bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-600 gap-2 shadow-xs"
             >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600 flex-shrink-0" aria-hidden="true" />
-                <span className="font-medium">
-                  {challenge ? challenge.title : 'Ouça com atenção e digite exatamente o que os falantes disserem.'}
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-indigo-600 flex-shrink-0" aria-hidden="true" />
+                  <span className="font-medium break-words">
+                    {challenge ? challenge.title : 'Ouça com atenção e digite exatamente o que os falantes disserem.'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {challenge && (
+                    <div
+                      className="flex flex-wrap items-center gap-2 font-mono text-[11px]"
+                      aria-label={`${difficultyPresentation?.accessibleSummary}, Sotaque ${challenge.accent}, Duração ${challenge.duration} segundos, Tempo decorrido ${elapsedSeconds} segundos, ${replaysUsed} replays`}
+                    >
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md">
+                        {challenge.accent}
+                      </span>
+                      <span className="text-slate-400">
+                        {challenge.duration}s
+                      </span>
+                      <span
+                        data-testid="telemetry-timer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-semibold rounded-md"
+                        title="Tempo decorrido nesta tentativa"
+                        aria-label={`Tempo decorrido: ${elapsedSeconds} segundos`}
+                      >
+                        <Clock className="w-3 h-3" aria-hidden="true" />
+                        <span>{formatTelemetryDuration(elapsedSeconds)}</span>
+                      </span>
+                      <span
+                        data-testid="telemetry-replays"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md"
+                        title="Replays utilizados nesta tentativa"
+                        aria-label={`Replays utilizados: ${replaysUsed}`}
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        <span>{replaysUsed}</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Navegador entre Desafios com Botões Touch Acessíveis (SCRUM-178/181) */}
+                  {challengesList.length > 1 && (
+                    <nav
+                      aria-label="Navegação entre desafios"
+                      className="flex items-center gap-1.5 border-l border-slate-200 pl-3"
+                    >
+                      <span
+                        className="text-[11px] font-semibold text-slate-500"
+                        aria-live="polite"
+                        aria-atomic="true"
+                      >
+                        {currentIndex + 1} de {challengesList.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handlePrevChallenge}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
+                        title="Desafio anterior"
+                        aria-label="Ir para o desafio anterior"
+                      >
+                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextChallenge}
+                        className="min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
+                        title="Próximo desafio"
+                        aria-label="Ir para o próximo desafio"
+                      >
+                        <span>Próximo</span>
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </nav>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {challenge && (
-                  <div
-                    className="flex items-center gap-2 font-mono text-[11px]"
-                    aria-label={`Dificuldade ${challenge.difficulty}, Sotaque ${challenge.accent}, Duração ${challenge.duration} segundos`}
-                  >
-                    <span className="px-2 py-0.5 bg-amber-50 text-amber-700 font-bold rounded-md uppercase">
-                      {challenge.difficulty}
-                    </span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md">
-                      {challenge.accent}
-                    </span>
-                    <span className="text-slate-400">
-                      {challenge.duration}s
-                    </span>
-                  </div>
-                )}
-
-                {/* Navegador entre Desafios com Botões Touch Acessíveis (SCRUM-178/181) */}
-                {challengesList.length > 1 && (
-                  <nav
-                    aria-label="Navegação entre desafios"
-                    className="flex items-center gap-1.5 border-l border-slate-200 pl-3"
-                  >
-                    <span
-                      className="text-[11px] font-semibold text-slate-500"
-                      aria-live="polite"
-                      aria-atomic="true"
-                    >
-                      {currentIndex + 1} de {challengesList.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handlePrevChallenge}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
-                      title="Desafio anterior"
-                      aria-label="Ir para o desafio anterior"
-                    >
-                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextChallenge}
-                      className="min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
-                      title="Próximo desafio"
-                      aria-label="Ir para o próximo desafio"
-                    >
-                      <span>Próximo</span>
-                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </nav>
-                )}
-              </div>
+              {/* Badge traduzida de Nível (1 a 5) e tags legíveis do checklist pedagógico (SCRUM-216 / SCRUM-233) */}
+              {challenge && (
+                <div className="pt-1.5 border-t border-slate-100">
+                  <ChallengeDifficultyBadges challenge={challenge} />
+                </div>
+              )}
             </section>
 
             {/* Zona 1: Player de Vídeo e Áudio Oficial (US-107 / SCRUM-149 / SCRUM-150) */}
@@ -453,6 +531,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
                 startTime={challenge.start_time_seconds}
                 endTime={challenge.end_time_seconds}
                 title={challenge.title}
+                onReplayTriggered={handleReplayTriggered}
                 playerControlsRef={playerControlsRef}
                 onNavigateToCatalog={() => navigate('/dashboard')}
               />

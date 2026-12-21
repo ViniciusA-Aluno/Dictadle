@@ -139,3 +139,29 @@ export function getCriteriaLabels(criteriaCodes = []) {
     .map((code) => CRITERIA_MAP[code]?.label)
     .filter(Boolean);
 }
+
+/**
+ * Monta os dados traduzidos e acessíveis de nível (1 a 5) e tags do checklist
+ * pedagógico para exibição na tela de desafio e no Dashboard (SCRUM-216 / SCRUM-233).
+ */
+export function formatChallengeDifficultyPresentation(challenge = {}) {
+  const safeChallenge = challenge || {};
+  const meta = getLevelMeta(safeChallenge.difficulty_level, safeChallenge.difficulty);
+  const label = safeChallenge.difficulty_label || meta.label;
+  const badgeText = `Nível ${meta.level} • ${label}`;
+  const criteriaLabels = getCriteriaLabels(safeChallenge.difficulty_criteria);
+  const accessibleSummary =
+    criteriaLabels.length > 0
+      ? `Nível ${meta.level} ${label}, critérios: ${criteriaLabels.join(', ')}`
+      : `Nível ${meta.level} ${label}`;
+
+  return {
+    level: meta.level,
+    label,
+    badgeText,
+    badgeClass: meta.badgeClass,
+    dotClass: meta.dotClass,
+    criteriaLabels,
+    accessibleSummary,
+  };
+}
