@@ -17,8 +17,10 @@ import DictadleLogo from '../components/DictadleLogo';
 import AnswerInputBox from '../components/AnswerInputBox';
 import CorrectionFeedbackPanel from '../components/CorrectionFeedbackPanel';
 import ChallengeVideoPlayer from '../components/ChallengeVideoPlayer';
+import ChallengeDifficultyBadges from '../components/ChallengeDifficultyBadges';
 import { challengeService } from '../services/api';
 import { evaluateFeedbackLatency } from '../utils/diffUtils.js';
+import { formatChallengeDifficultyPresentation } from '../utils/difficultyChecklist';
 import {
   createTelemetryTracker,
   formatTelemetryDuration,
@@ -115,7 +117,11 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
       setElapsedSeconds(telemetryTrackerRef.current.getElapsedSeconds(Date.now()));
     }, 1000);
 
-    return () => window.clearInterval(intervalId);
+    const difficultyPresentation = challenge
+    ? formatChallengeDifficultyPresentation(challenge)
+    : null;
+
+  return () => window.clearInterval(intervalId);
   }, [challenge?.id, resetAttemptTelemetry]);
 
   // Carrega lista de desafios ativos para permitir navegação fluida
@@ -325,6 +331,10 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     resetAttemptTelemetry();
   }, [resetAttemptTelemetry]);
 
+  const difficultyPresentation = challenge
+    ? formatChallengeDifficultyPresentation(challenge)
+    : null;
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Skip Link para navegação exclusiva por teclado e leitores de tela (SCRUM-195 Cenário 1) */}
@@ -397,89 +407,95 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
           {/* Coluna Esquerda: Título, Metadados, Player de Vídeo e Controles */}
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col space-y-2.5">
-            {/* Banner Informativo do Desafio com Metadados e Navegação */}
+            {/* Banner Informativo do Desafio com Metadados, Nível/Tags e Navegação (SCRUM-216 / SCRUM-233) */}
             <section
               aria-label="Informações do desafio"
-              className="flex flex-col sm:flex-row sm:items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-600 gap-2 shadow-xs"
+              className="flex flex-col bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-600 gap-2 shadow-xs"
             >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600 flex-shrink-0" aria-hidden="true" />
-                <span className="font-medium">
-                  {challenge ? challenge.title : 'Ouça com atenção e digite exatamente o que os falantes disserem.'}
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-indigo-600 flex-shrink-0" aria-hidden="true" />
+                  <span className="font-medium break-words">
+                    {challenge ? challenge.title : 'Ouça com atenção e digite exatamente o que os falantes disserem.'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {challenge && (
+                    <div
+                      className="flex flex-wrap items-center gap-2 font-mono text-[11px]"
+                      aria-label={`${difficultyPresentation?.accessibleSummary}, Sotaque ${challenge.accent}, Duração ${challenge.duration} segundos, Tempo decorrido ${elapsedSeconds} segundos, ${replaysUsed} replays`}
+                    >
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md">
+                        {challenge.accent}
+                      </span>
+                      <span className="text-slate-400">
+                        {challenge.duration}s
+                      </span>
+                      <span
+                        data-testid="telemetry-timer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-semibold rounded-md"
+                        title="Tempo decorrido nesta tentativa"
+                        aria-label={`Tempo decorrido: ${elapsedSeconds} segundos`}
+                      >
+                        <Clock className="w-3 h-3" aria-hidden="true" />
+                        <span>{formatTelemetryDuration(elapsedSeconds)}</span>
+                      </span>
+                      <span
+                        data-testid="telemetry-replays"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md"
+                        title="Replays utilizados nesta tentativa"
+                        aria-label={`Replays utilizados: ${replaysUsed}`}
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        <span>{replaysUsed}</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Navegador entre Desafios com Botões Touch Acessíveis (SCRUM-178/181) */}
+                  {challengesList.length > 1 && (
+                    <nav
+                      aria-label="Navegação entre desafios"
+                      className="flex items-center gap-1.5 border-l border-slate-200 pl-3"
+                    >
+                      <span
+                        className="text-[11px] font-semibold text-slate-500"
+                        aria-live="polite"
+                        aria-atomic="true"
+                      >
+                        {currentIndex + 1} de {challengesList.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handlePrevChallenge}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
+                        title="Desafio anterior"
+                        aria-label="Ir para o desafio anterior"
+                      >
+                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextChallenge}
+                        className="min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
+                        title="Próximo desafio"
+                        aria-label="Ir para o próximo desafio"
+                      >
+                        <span>Próximo</span>
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </nav>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {challenge && (
-                  <div
-                    className="flex items-center gap-2 font-mono text-[11px]"
-                    aria-label={`Dificuldade ${challenge.difficulty}, Sotaque ${challenge.accent}, Duração ${challenge.duration} segundos`}
-                  >
-                    <span className="px-2 py-0.5 bg-amber-50 text-amber-700 font-bold rounded-md uppercase">
-                      {challenge.difficulty}
-                    </span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md">
-                      {challenge.accent}
-                    </span>
-                    <span className="text-slate-400">
-                      {challenge.duration}s
-                    </span>
-                    <span
-                      data-testid="telemetry-timer"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-semibold rounded-md"
-                      title="Tempo decorrido nesta tentativa"
-                      aria-label={`Tempo decorrido: ${elapsedSeconds} segundos`}
-                    >
-                      <Clock className="w-3 h-3" aria-hidden="true" />
-                      <span>{formatTelemetryDuration(elapsedSeconds)}</span>
-                    </span>
-                    <span
-                      data-testid="telemetry-replays"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded-md"
-                      title="Replays utilizados nesta tentativa"
-                      aria-label={`Replays utilizados: ${replaysUsed}`}
-                    >
-                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      <span>{replaysUsed}</span>
-                    </span>
-                  </div>
-                )}
-
-                {/* Navegador entre Desafios com Botões Touch Acessíveis (SCRUM-178/181) */}
-                {challengesList.length > 1 && (
-                  <nav
-                    aria-label="Navegação entre desafios"
-                    className="flex items-center gap-1.5 border-l border-slate-200 pl-3"
-                  >
-                    <span
-                      className="text-[11px] font-semibold text-slate-500"
-                      aria-live="polite"
-                      aria-atomic="true"
-                    >
-                      {currentIndex + 1} de {challengesList.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handlePrevChallenge}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
-                      title="Desafio anterior"
-                      aria-label="Ir para o desafio anterior"
-                    >
-                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextChallenge}
-                      className="min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95"
-                      title="Próximo desafio"
-                      aria-label="Ir para o próximo desafio"
-                    >
-                      <span>Próximo</span>
-                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </nav>
-                )}
-              </div>
+              {/* Badge traduzida de Nível (1 a 5) e tags legíveis do checklist pedagógico (SCRUM-216 / SCRUM-233) */}
+              {challenge && (
+                <div className="pt-1.5 border-t border-slate-100">
+                  <ChallengeDifficultyBadges challenge={challenge} />
+                </div>
+              )}
             </section>
 
             {/* Zona 1: Player de Vídeo e Áudio Oficial (US-107 / SCRUM-149 / SCRUM-150) */}

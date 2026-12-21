@@ -23,6 +23,7 @@ import DashboardChartsSection from '../components/DashboardChartsSection';
 import ChallengeHistorySection from '../components/ChallengeHistorySection';
 import WeakWordsCard from '../components/WeakWordsCard';
 import ClearHistoryModal from '../components/ClearHistoryModal';
+import ChallengeDifficultyBadges from '../components/ChallengeDifficultyBadges';
 import { challengeService, dashboardService, attemptService } from '../services/api';
 import { HISTORY_DEFAULT_PER_PAGE } from '../utils/attemptHistory';
 
@@ -576,10 +577,8 @@ export default function StudentDashboard({ currentUser, onNavigateToSettings, on
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 bg-amber-50 text-amber-700 text-[11px] font-bold rounded-lg uppercase">
-                    {playbackData.difficulty}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ChallengeDifficultyBadges challenge={playbackData} />
                   <span className="px-2.5 py-1 bg-slate-100 text-slate-700 text-[11px] font-semibold rounded-lg">
                     {playbackData.accent}
                   </span>
