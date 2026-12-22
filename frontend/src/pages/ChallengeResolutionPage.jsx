@@ -12,6 +12,8 @@ import {
   ChevronRight,
   Clock,
   RotateCcw,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
 import AnswerInputBox from '../components/AnswerInputBox';
@@ -89,13 +91,59 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
   const [officialTranscript, setOfficialTranscript] = useState(null);
   const [correctionResult, setCorrectionResult] = useState(null);
   const [submitError, setSubmitError] = useState(null);
+  const [submitSuccessNotice, setSubmitSuccessNotice] = useState(null);
+  const [submissionSeq, setSubmissionSeq] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [replaysUsed, setReplaysUsed] = useState(0);
 
   const playerControlsRef = useRef(null);
   const answerTextareaRef = useRef(null);
+  const feedbackSectionRef = useRef(null);
+  const successNoticeTimerRef = useRef(null);
   const isSubmittingRef = useRef(false);
   const telemetryTrackerRef = useRef(createTelemetryTracker(Date.now()));
+
+  const clearSubmitSuccessNotice = useCallback(() => {
+    if (successNoticeTimerRef.current) {
+      window.clearTimeout(successNoticeTimerRef.current);
+      successNoticeTimerRef.current = null;
+    }
+    setSubmitSuccessNotice(null);
+  }, []);
+
+  const scrollToFeedbackPanel = useCallback(() => {
+    const target = feedbackSectionRef.current;
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (successNoticeTimerRef.current) {
+        window.clearTimeout(successNoticeTimerRef.current);
+        successNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Scroll automático suave para o painel de correção após submissão bem-sucedida (Bug 222)
+  useEffect(() => {
+    if (submissionSeq <= 0 || !submittedAnswer) return undefined;
+
+    if (typeof requestAnimationFrame === 'function') {
+      const frameId = requestAnimationFrame(() => {
+        scrollToFeedbackPanel();
+      });
+      return () => cancelAnimationFrame(frameId);
+    }
+
+    scrollToFeedbackPanel();
+    return undefined;
+  }, [submissionSeq, submittedAnswer, scrollToFeedbackPanel]);
 
   const resetAttemptTelemetry = useCallback(() => {
     telemetryTrackerRef.current.reset(Date.now());
@@ -214,6 +262,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
       setOfficialTranscript(null);
       setCorrectionResult(null);
       setSubmitError(null);
+      clearSubmitSuccessNotice();
       resetAttemptTelemetry();
     }
   };
@@ -250,6 +299,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
+    clearSubmitSuccessNotice();
 
     // Telemetria real da tentativa: pausa o cronômetro ao submeter (SCRUM-216 / SCRUM-232)
     const timeSpentSeconds = telemetryTrackerRef.current.pause(Date.now());
@@ -288,6 +338,26 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
         student_tokens: Array.isArray(data.student_tokens) ? data.student_tokens : null,
         official_tokens: Array.isArray(data.official_tokens) ? data.official_tokens : null,
       });
+
+      const accuracyValue =
+        typeof data.accuracy_percentage === 'number'
+          ? Math.round(data.accuracy_percentage)
+          : null;
+      setSubmitSuccessNotice({
+        title: 'Transcrição enviada com sucesso',
+        detail:
+          accuracyValue !== null
+            ? `Correção concluída com ${accuracyValue}% de precisão.`
+            : 'Correção disponível abaixo.',
+      });
+      if (successNoticeTimerRef.current) {
+        window.clearTimeout(successNoticeTimerRef.current);
+      }
+      successNoticeTimerRef.current = window.setTimeout(() => {
+        setSubmitSuccessNotice(null);
+        successNoticeTimerRef.current = null;
+      }, 5000);
+      setSubmissionSeq((prev) => prev + 1);
 
       // Captura o instante real de pintura do frame no navegador (Chrome DevTools Performance)
       if (typeof requestAnimationFrame === 'function') {
@@ -328,8 +398,9 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
     setOfficialTranscript(null);
     setCorrectionResult(null);
     setSubmitError(null);
+    clearSubmitSuccessNotice();
     resetAttemptTelemetry();
-  }, [resetAttemptTelemetry]);
+  }, [clearSubmitSuccessNotice, resetAttemptTelemetry]);
 
   const difficultyPresentation = challenge
     ? formatChallengeDifficultyPresentation(challenge)
@@ -396,6 +467,34 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
           </button>
         </nav>
       </header>
+
+      {/* Toast de confirmação visual imediata após submissão da transcrição (Bug 222) */}
+      {submitSuccessNotice && (
+        <div
+          data-testid="submit-success-toast"
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 sm:top-20 sm:bottom-auto sm:right-6 z-30 max-w-sm w-[calc(100%-2rem)] sm:w-auto flex items-start gap-3 rounded-2xl bg-emerald-50 border border-emerald-300 px-4 py-3 text-emerald-950 shadow-lg"
+        >
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-emerald-950">
+              {submitSuccessNotice.title}
+            </p>
+            <p className="text-xs text-emerald-800 mt-0.5">
+              {submitSuccessNotice.detail}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={clearSubmitSuccessNotice}
+            aria-label="Fechar aviso de envio"
+            className="p-1 rounded-lg text-emerald-700 hover:text-emerald-950 hover:bg-emerald-100 transition focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Conteúdo Principal: Layout em 2 colunas no desktop (Player ampliado à esquerda, Input à direita) */}
       <main
@@ -539,7 +638,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
           </div>
 
           {/* Coluna Direita: Campo de Input de Respostas (Comprido verticalmente para acompanhar a altura do player) */}
-          <div className="lg:col-span-5 xl:col-span-4 flex flex-col h-full min-h-[360px] lg:min-h-0">
+          <div className="lg:col-span-5 xl:col-span-4 flex flex-col h-full min-w-0 min-h-[360px] lg:min-h-0">
             <AnswerInputBox
               onSubmit={handleAnswerSubmit}
               isSubmitting={isSubmitting}
@@ -551,9 +650,13 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
           </div>
         </div>
 
-        {/* Zona 3: Feedback Visual Comparativo da Correção (SCRUM-94 / SCRUM-189) */}
+        {/* Zona 3: Feedback Visual Comparativo da Correção (SCRUM-94 / SCRUM-189 / Bug 222) */}
         {submittedAnswer && (
-          <div className="space-y-3 pt-2">
+          <div
+            ref={feedbackSectionRef}
+            data-testid="correction-feedback-container"
+            className="space-y-3 pt-2 scroll-mt-20"
+          >
             <CorrectionFeedbackPanel
               tokens={correctionResult?.diff || null}
               studentTokens={correctionResult?.student_tokens || null}
