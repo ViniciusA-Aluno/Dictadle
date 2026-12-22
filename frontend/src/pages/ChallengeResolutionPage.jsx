@@ -28,6 +28,7 @@ import {
   formatTelemetryDuration,
 } from '../utils/challengeTelemetry';
 import { useMediaKeyboardShortcuts } from '../hooks/useMediaKeyboardShortcuts';
+import { preloadYouTubeIframeApi } from '../utils/mediaPerformance';
 
 // SCRUM-191: Cache em memória para transições instantâneas entre rotas (evita recarregamento ao voltar de Configurações)
 let challengesMemoryCache = null;
@@ -122,6 +123,8 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
   }, []);
 
   useEffect(() => {
+    // Risco 236: inicia carregamento da YouTube IFrame API em paralelo ao fetch dos desafios
+    preloadYouTubeIframeApi();
     return () => {
       if (successNoticeTimerRef.current) {
         window.clearTimeout(successNoticeTimerRef.current);

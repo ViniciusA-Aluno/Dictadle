@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   STABLE_PLAYBACK_WINDOW_MS,
+  PREBUFFER_READY_FALLBACK_MS,
   preloadYouTubeIframeApi,
+  onYouTubeIframeApiReady,
   recordMediaSample,
 } from '../utils/mediaPerformance';
 
@@ -76,7 +78,8 @@ export function useYouTubeIframe({
       }
     };
 
-    // Otimização: se o player já estiver inicializado, apenas carrega o novo clipe sem destruir o iframe
+    // Otimização (Risco 236): se o player já estiver inicializado, faz cue direto sem destruir o iframe
+    // nem disparar seekTo redundante (cueVideoById já posiciona em startSeconds sem re-buffering extra)
     if (playerRef.current && isReady && typeof playerRef.current.cueVideoById === 'function') {
       try {
         playerRef.current.pauseVideo();
@@ -85,7 +88,6 @@ export function useYouTubeIframe({
           startSeconds: Math.floor(startTime),
           endSeconds: Math.ceil(endTime),
         });
-        playerRef.current.seekTo(startTime, true);
         setCurrentTime(startTime);
         setIsPlaying(false);
         isPlayingRef.current = false;
@@ -149,6 +151,10 @@ export function useYouTubeIframe({
             fs: 0,
             autoplay: autoPlay ? 1 : 0,
             playsinline: 1,
+            origin:
+              typeof window !== 'undefined' && window.location?.origin
+                ? window.location.origin
+                : undefined,
           },
           events: {
             onReady: (event) => {
@@ -234,41 +240,51 @@ export function useYouTubeIframe({
 
         playerRef.current = player;
 
-        // Fallback de segurança contra atraso de postMessage em localhost
+        // Fallback de segurança reduzido (Risco 236) contra atraso de postMessage em localhost
         fallbackReadyTimer = setTimeout(() => {
           if (!isSubscribed) return;
           if (playerRef.current) {
             setIsReady(true);
           }
-        }, 1500);
+        }, PREBUFFER_READY_FALLBACK_MS);
       } catch (err) {
         console.error('Erro ao instanciar YouTube Player:', err);
       }
     };
 
-    // Polling resiliente com debounce para React 18 StrictMode
-    const checkAndInit = () => {
+    // Inicia pré-carregamento da API imediatamente sem atraso fixo (Risco 236)
+    preloadYouTubeIframeApi();
+
+    let unsubscribeApiReady = null;
+
+    const tryInitWhenDomReady = () => {
       if (!isSubscribed) return;
 
       const containerEl = document.getElementById(containerId);
       if (!containerEl) {
-        initTimer = setTimeout(checkAndInit, 40);
+        initTimer = setTimeout(tryInitWhenDomReady, 20);
         return;
       }
 
       if (window.YT && typeof window.YT.Player === 'function') {
         initPlayer();
       } else {
-        preloadYouTubeIframeApi();
-        initTimer = setTimeout(checkAndInit, 40);
+        unsubscribeApiReady = onYouTubeIframeApiReady(() => {
+          if (isSubscribed) {
+            tryInitWhenDomReady();
+          }
+        });
       }
     };
 
-    // Atraso de 50ms para acomodar double-mount do React 18
-    initTimer = setTimeout(checkAndInit, 50);
+    tryInitWhenDomReady();
 
     return () => {
       isSubscribed = false;
+      if (unsubscribeApiReady) {
+        unsubscribeApiReady();
+        unsubscribeApiReady = null;
+      }
       if (initTimer) {
         clearTimeout(initTimer);
         initTimer = null;

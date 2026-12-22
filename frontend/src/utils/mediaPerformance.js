@@ -8,6 +8,10 @@
 export const TTFF_P90_BUDGET_MS = 1500;
 export const STABLE_PLAYBACK_WINDOW_MS = 5000;
 export const MAX_BUFFERING_FIRST_5S = 0;
+export const PREBUFFER_READY_FALLBACK_MS = 900;
+
+const youtubeApiReadyListeners = new Set();
+let youtubeApiHookInstalled = false;
 
 const MAX_STORED_SAMPLES = 50;
 let memorySamples = [];
@@ -120,4 +124,54 @@ export function preloadYouTubeIframeApi() {
   tag.async = true;
   document.head.appendChild(tag);
   return true;
+}
+
+/**
+ * Inscreve um callback para disparo imediato assim que window.YT.Player estiver disponível
+ * (Risco 236: elimina atrasos de polling na inicialização de áudio e vídeo).
+ */
+export function onYouTubeIframeApiReady(callback) {
+  if (typeof callback !== 'function') {
+    return () => {};
+  }
+
+  preloadYouTubeIframeApi();
+
+  if (typeof window !== 'undefined' && window.YT && typeof window.YT.Player === 'function') {
+    callback();
+    return () => {};
+  }
+
+  youtubeApiReadyListeners.add(callback);
+
+  if (typeof window !== 'undefined' && !youtubeApiHookInstalled) {
+    youtubeApiHookInstalled = true;
+    const previousHandler =
+      typeof window.onYouTubeIframeAPIReady === 'function'
+        ? window.onYouTubeIframeAPIReady
+        : null;
+
+    window.onYouTubeIframeAPIReady = () => {
+      if (previousHandler) {
+        try {
+          previousHandler();
+        } catch {
+          // Mantém notificação dos demais listeners mesmo se um handler legado falhar
+        }
+      }
+      const pending = Array.from(youtubeApiReadyListeners);
+      youtubeApiReadyListeners.clear();
+      for (const listener of pending) {
+        try {
+          listener();
+        } catch {
+          // Isola falhas individuais de inicialização
+        }
+      }
+    };
+  }
+
+  return () => {
+    youtubeApiReadyListeners.delete(callback);
+  };
 }
