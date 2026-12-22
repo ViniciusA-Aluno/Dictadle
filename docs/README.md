@@ -17,7 +17,7 @@ A versão colaborativa de trabalho da equipe fica no Google Drive / Jira, e as c
 | `release-2/sprint-3/` | Atas da Sprint 3, acompanhamento, `Relatorio-de-Qualidade-Sprint-3.txt` e evidências de regressão em `testes/` |
 | `release-3/` | `Plano-da-Release-3.docx`, `Plano-de-Qualidade-e-Testes-Release-3.md`, `Relatorio-de-Qualidade-R3.docx`, `Relatorio-de-Metricas-e-Riscos-R3.docx`, `Relatorio-do-Pipeline-R3.docx` e `Release-Notes-R3.md` |
 | `release-3/sprint-4/` | Atas da Sprint 4, acompanhamento, roteiro da Review, `Relatorio-de-Qualidade-Sprint-4.txt` e evidências de testes em `testes/` |
-| `release-3/sprint-5/` | Estrutura preparada para atas, acompanhamento, roteiro da Review e evidências da Sprint 5 |
+| `release-3/sprint-5/` | Atas (Planning, Review e Retrospectiva de Release), acompanhamento, roteiro da Review, `Relatorio-de-Qualidade-Sprint-5.txt` e evidências de testes da Sprint 5 |
 
 ## Onde colocar um documento novo
 
