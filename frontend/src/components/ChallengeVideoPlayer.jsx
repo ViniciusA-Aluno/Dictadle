@@ -18,6 +18,7 @@ export default function ChallengeVideoPlayer({
   endTime = 0,
   title = "Trecho do Desafio",
   onPlaybackEnd,
+  onReplayTriggered,
   onNavigateToCatalog,
   playerControlsRef = null,
 }) {
@@ -34,6 +35,8 @@ export default function ChallengeVideoPlayer({
     duration,
     progressPercent,
     errorCode,
+    ttffMs,
+    bufferingEventsFirst5s,
     playVideo,
     pauseVideo,
     togglePlay,
@@ -49,17 +52,26 @@ export default function ChallengeVideoPlayer({
     onPlaybackEnd,
   });
 
+  const handleReplay = () => {
+    replay();
+    if (typeof onReplayTriggered === 'function') {
+      onReplayTriggered();
+    }
+  };
+
   // Disponibiliza as ações de controle para ref externa (ex.: atalhos de teclado)
   if (playerControlsRef) {
     playerControlsRef.current = {
       playVideo,
       pauseVideo,
       togglePlay,
-      replay,
+      replay: handleReplay,
       rewind,
       seekRelative,
       isPlaying,
       isReady,
+      ttffMs,
+      bufferingEventsFirst5s,
     };
   }
 
@@ -77,6 +89,8 @@ export default function ChallengeVideoPlayer({
   return (
     <section
       aria-label={`Reprodutor de vídeo: ${title}`}
+      data-ttff-ms={ttffMs !== null ? String(ttffMs) : undefined}
+      data-buffering-first-5s={String(bufferingEventsFirst5s)}
       className="w-full space-y-2"
     >
       {/* Container de Reprodução de Vídeo (16:9) */}
@@ -123,7 +137,7 @@ export default function ChallengeVideoPlayer({
         duration={duration}
         progressPercent={progressPercent}
         onTogglePlay={togglePlay}
-        onReplay={replay}
+        onReplay={handleReplay}
         onRewind={rewind}
         onSeekRelative={seekRelative}
       />

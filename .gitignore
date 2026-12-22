@@ -24,3 +24,6 @@ htmlcov/
 
 # Regras de agentes locais
 .agents/
+
+# Arquivos temporarios / rascunhos locais
+scratch/

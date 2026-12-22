@@ -3,7 +3,7 @@ import click
 from flask import Flask
 from app.config import config_by_name
 from app.extensions import db, migrate, cors
-from app.routes import auth_bp, user_bp, challenge_bp
+from app.routes import auth_bp, user_bp, challenge_bp, dashboard_bp, attempt_bp
 from app.services.deployment_service import HealthCheckService
 
 def create_app(config_name=None, config_overrides=None):
@@ -24,11 +24,13 @@ def create_app(config_name=None, config_overrides=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(user_bp)
     app.register_blueprint(challenge_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(attempt_bp)
 
     @app.after_request
     def inject_deployment_headers(response):
         response.headers["X-Deployment-Slot"] = app.config.get("DEPLOYMENT_SLOT", "blue")
-        response.headers["X-App-Version"] = app.config.get("APP_VERSION", "2.0.0")
+        response.headers["X-App-Version"] = app.config.get("APP_VERSION", "3.0.0")
         return response
 
     @app.route("/api/health", methods=["GET"])

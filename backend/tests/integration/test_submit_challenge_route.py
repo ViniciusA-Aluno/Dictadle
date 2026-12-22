@@ -304,3 +304,135 @@ class TestSubmitChallengeRoute:
         assert saved_attempt is not None
         assert saved_attempt.submitted_transcript == "Yes, I DO!"
         assert saved_attempt.accuracy_percentage == 100.0
+
+
+class TestSubmitChallengeMetricsScrum95:
+    """
+    Testes de integração para SCRUM-95 (Registro de Tentativas / SCRUM-197, SCRUM-198, SCRUM-199).
+    Cobre os 3 cenários Gherkin oficiais da User Story.
+    """
+
+    def test_scrum95_scenario_1_full_attempt_metrics_persisted(
+        self, client, student_headers, sample_user, active_challenge
+    ):
+        """
+        Cenário 1: Registro completo da tentativa ao submeter transcrição.
+        Persiste accuracy_percentage, words_total, words_correct, edit_distance,
+        time_spent_seconds e replays_used na tabela user_attempts.
+        """
+        res = client.post(
+            f"/api/challenges/{active_challenge.id}/submit",
+            json={
+                "submitted_transcript": "Stay calm everyone stay",
+                "time_spent_seconds": 45,
+                "replays_used": 2,
+            },
+            headers=student_headers,
+        )
+        assert res.status_code == 200
+        payload = res.get_json()
+
+        # Confirma no payload de retorno (objeto attempt)
+        attempt_json = payload["attempt"]
+        assert attempt_json["accuracy_percentage"] == payload["accuracy_percentage"]
+        assert attempt_json["words_total"] == 5
+        assert attempt_json["words_correct"] == 4
+        assert attempt_json["edit_distance"] == 1
+        assert attempt_json["time_spent_seconds"] == 45
+        assert attempt_json["replays_used"] == 2
+
+        # Confirma persistência real no banco de dados
+        saved = UserAttempt.query.filter_by(
+            user_id=sample_user.id, challenge_id=active_challenge.id
+        ).first()
+        assert saved is not None
+        assert saved.accuracy_percentage == 80.0
+        assert saved.words_total == 5
+        assert saved.words_correct == 4
+        assert saved.edit_distance == 1
+        assert saved.time_spent_seconds == 45
+        assert saved.replays_used == 2
+
+    def test_scrum95_scenario_2_backward_compatibility_without_optional_telemetry(
+        self, client, student_headers, sample_user, active_challenge
+    ):
+        """
+        Cenário 2: Compatibilidade retroativa sem campos opcionais de telemetria.
+        Envia apenas submitted_transcript -> salva replays_used=0 e time_spent_seconds=None.
+        """
+        res = client.post(
+            f"/api/challenges/{active_challenge.id}/submit",
+            json={"submitted_transcript": "stay calm"},
+            headers=student_headers,
+        )
+        assert res.status_code == 200
+        payload = res.get_json()
+        assert payload["attempt"]["replays_used"] == 0
+        assert payload["attempt"]["time_spent_seconds"] is None
+        assert payload["attempt"]["words_total"] == 5
+        assert payload["attempt"]["words_correct"] == 2
+        assert payload["attempt"]["edit_distance"] == 3
+
+        saved = UserAttempt.query.filter_by(
+            user_id=sample_user.id, challenge_id=active_challenge.id
+        ).first()
+        assert saved is not None
+        assert saved.replays_used == 0
+        assert saved.time_spent_seconds is None
+        assert saved.words_total == 5
+        assert saved.words_correct == 2
+        assert saved.edit_distance == 3
+
+    def test_scrum95_scenario_3_rejects_negative_time_spent_without_persisting(
+        self, client, student_headers, active_challenge
+    ):
+        """
+        Cenário 3a: Rejeição de time_spent_seconds negativo com HTTP 400 sem gravar no banco.
+        """
+        res = client.post(
+            f"/api/challenges/{active_challenge.id}/submit",
+            json={
+                "submitted_transcript": "stay calm everyone stay calm",
+                "time_spent_seconds": -5,
+            },
+            headers=student_headers,
+        )
+        assert res.status_code == 400
+        assert "time_spent_seconds" in res.get_json()["error"]
+        assert UserAttempt.query.count() == 0
+
+    def test_scrum95_scenario_3_rejects_negative_replays_used_without_persisting(
+        self, client, student_headers, active_challenge
+    ):
+        """
+        Cenário 3b: Rejeição de replays_used negativo com HTTP 400 sem gravar no banco.
+        """
+        res = client.post(
+            f"/api/challenges/{active_challenge.id}/submit",
+            json={
+                "submitted_transcript": "stay calm everyone stay calm",
+                "replays_used": -1,
+            },
+            headers=student_headers,
+        )
+        assert res.status_code == 400
+        assert "replays_used" in res.get_json()["error"]
+        assert UserAttempt.query.count() == 0
+
+    def test_scrum95_rejects_boolean_or_string_telemetry_without_persisting(
+        self, client, student_headers, active_challenge
+    ):
+        """
+        Validação defensiva: booleanos ou strings em campos numéricos retornam HTTP 400 sem persistir.
+        """
+        res = client.post(
+            f"/api/challenges/{active_challenge.id}/submit",
+            json={
+                "submitted_transcript": "stay calm everyone stay calm",
+                "time_spent_seconds": "45",
+                "replays_used": True,
+            },
+            headers=student_headers,
+        )
+        assert res.status_code == 400
+        assert UserAttempt.query.count() == 0

@@ -71,6 +71,12 @@ O sistema atenderá múltiplos usuários, divididos em dois perfis de acesso:
 - **DevOps (Matheus):** Pipeline evoluído (análise estática, cobertura de testes ou similar); deploy repetível; tempo de resposta a falhas de pipeline; release versionada.
 - **QA (Vinicius):** Regressão ampliada com os testes das releases anteriores; análise de tendência de bugs; relatório de qualidade com métricas comparadas às releases anteriores.
 
+### Release 4
+- **PO (Vinícius):** Refinar e gerenciar o backlog final da Release 4 (gamificação com XP, progressão de nível, ranking global, desafio diário, multiplicador de replays e recomendação adaptativa), validar critérios de aceite em Gherkin e preparar as release notes de encerramento do produto.
+- **Scrum Master (Matheus):** Facilitar as cerimônias da Sprint 6 (pós-recesso), acompanhar o checkpoint intermediário de PRs e o quadro Jira, conduzir a retrospectiva final do projeto e remover impedimentos de entrega.
+- **DevOps (Vinícius):** Garantir a estabilidade do pipeline CI/CD evoluído, otimizações de build e deploy repetível, prontidão de produção com mitigação dos riscos residuais e versionamento final da release (`v4.0.0`).
+- **QA (Vitor):** Planejar e executar a regressão completa acumulada (R1 a R4) e testes ponta a ponta (E2E), validar os critérios de aceite das funcionalidades de gamificação e confiabilidade, monitorar riscos/bugs e consolidar o relatório final de qualidade da release.
+
 ---
 
 ## Como Executar o Projeto Localmente (PostgreSQL Nativo)

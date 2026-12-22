@@ -4,6 +4,7 @@ import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import StudentDashboard from './pages/StudentDashboard';
+import StudentCatalogPage from './pages/StudentCatalogPage';
 import ChallengeResolutionPage, { clearChallengesMemoryCache } from './pages/ChallengeResolutionPage';
 import AdminUsersPage from './pages/AdminUsersPage';
 import SettingsPage from './pages/SettingsPage';
@@ -146,6 +147,22 @@ function AppRoutes() {
             <Navigate to="/login" replace state={{ from: location }} />
           ) : (
             <ChallengeResolutionPage
+              currentUser={currentUser}
+              onNavigateToSettings={() => navigate('/settings')}
+              onLogout={handleLogout}
+            />
+          )
+        }
+      />
+
+      {/* Catálogo Interativo de Desafios do Estudante (US-105) */}
+      <Route
+        path="/catalog"
+        element={
+          !currentUser ? (
+            <Navigate to="/login" replace state={{ from: location }} />
+          ) : (
+            <StudentCatalogPage
               currentUser={currentUser}
               onNavigateToSettings={() => navigate('/settings')}
               onLogout={handleLogout}

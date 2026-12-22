@@ -5,6 +5,7 @@ para permitir testes unitários isolados e reutilização em múltiplos controla
 """
 import re
 from typing import Tuple, Optional, Any
+from app.services.difficulty_calculator import DifficultyCalculatorService
 
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -170,9 +171,24 @@ def validate_challenge_payload(data: Any) -> Tuple[bool, Optional[str], Optional
     if duration > 30:
         return False, "O trecho do desafio deve ter no máximo 30 segundos (clipes curtos recomendados de 10 a 15 segundos).", None
 
-    difficulty = (data.get("difficulty") or "medium").strip().lower()
-    if difficulty not in ("easy", "medium", "hard"):
-        return False, "Nível de dificuldade inválido. Escolha entre: easy, medium ou hard.", None
+    if "difficulty_criteria" in data and data.get("difficulty_criteria") is not None:
+        ok_criteria, err_criteria, calc = DifficultyCalculatorService.validate_and_calculate(
+            data.get("difficulty_criteria")
+        )
+        if not ok_criteria:
+            return False, err_criteria, None
+        difficulty = calc["difficulty"]
+        difficulty_criteria = calc["difficulty_criteria"]
+        difficulty_score = calc["difficulty_score"]
+        difficulty_level = calc["difficulty_level"]
+    else:
+        difficulty = (data.get("difficulty") or "medium").strip().lower()
+        if difficulty not in ("easy", "medium", "hard"):
+            return False, "Nível de dificuldade inválido. Escolha entre: easy, medium ou hard.", None
+        legacy_calc = DifficultyCalculatorService.from_legacy_difficulty(difficulty)
+        difficulty_criteria = legacy_calc["difficulty_criteria"]
+        difficulty_score = legacy_calc["difficulty_score"]
+        difficulty_level = legacy_calc["difficulty_level"]
 
     accent = (data.get("accent") or "American").strip()
     if len(accent) > 50:
@@ -191,6 +207,9 @@ def validate_challenge_payload(data: Any) -> Tuple[bool, Optional[str], Optional
         "start_time_seconds": start_time,
         "end_time_seconds": end_time,
         "difficulty": difficulty,
+        "difficulty_criteria": difficulty_criteria,
+        "difficulty_score": difficulty_score,
+        "difficulty_level": difficulty_level,
         "accent": accent,
         "transcript_official": clean_transcript
     }
@@ -280,12 +299,26 @@ def validate_challenge_update_payload(data: Any, current_challenge: Any = None) 
             return False, "O gabarito oficial deve ter no máximo 500 caracteres.", None, 422
         clean_data["transcript_official"] = clean_transcript
 
-    # 5. Dificuldade
-    if "difficulty" in data:
+    # 5. Dificuldade (Checklist ponderado SCRUM-215 ou fallback legado)
+    if "difficulty_criteria" in data and data.get("difficulty_criteria") is not None:
+        ok_criteria, err_criteria, calc = DifficultyCalculatorService.validate_and_calculate(
+            data.get("difficulty_criteria")
+        )
+        if not ok_criteria:
+            return False, err_criteria, None, 400
+        clean_data["difficulty"] = calc["difficulty"]
+        clean_data["difficulty_criteria"] = calc["difficulty_criteria"]
+        clean_data["difficulty_score"] = calc["difficulty_score"]
+        clean_data["difficulty_level"] = calc["difficulty_level"]
+    elif "difficulty" in data:
         difficulty = (data.get("difficulty") or "").strip().lower()
         if difficulty not in ("easy", "medium", "hard"):
             return False, "Nível de dificuldade inválido. Escolha entre: easy, medium ou hard.", None, 400
+        legacy_calc = DifficultyCalculatorService.from_legacy_difficulty(difficulty)
         clean_data["difficulty"] = difficulty
+        clean_data["difficulty_criteria"] = legacy_calc["difficulty_criteria"]
+        clean_data["difficulty_score"] = legacy_calc["difficulty_score"]
+        clean_data["difficulty_level"] = legacy_calc["difficulty_level"]
 
     # 6. Sotaque
     if "accent" in data:
@@ -335,3 +368,50 @@ def validate_submission_payload(data: Any, max_length: int = 500) -> Tuple[bool,
         )
 
     return True, None, clean_transcript, 200
+
+
+def validate_attempt_telemetry(data: Any) -> Tuple[bool, Optional[str], Optional[dict], int]:
+    """
+    Valida os campos opcionais de telemetria de uma tentativa (SCRUM-95 / SCRUM-198):
+    - time_spent_seconds: opcional (None se ausente ou null). Se informado, deve ser inteiro >= 0.
+    - replays_used: opcional (default 0 se ausente ou null). Se informado, deve ser inteiro >= 0.
+    Valores negativos, booleanos ou não inteiros retornam HTTP 400 Bad Request.
+    """
+    if not isinstance(data, dict):
+        return False, "Corpo da requisição deve ser um objeto JSON.", None, 400
+
+    raw_time = data.get("time_spent_seconds")
+    if raw_time is None:
+        time_spent_seconds = None
+    else:
+        if isinstance(raw_time, bool) or not isinstance(raw_time, int) or raw_time < 0:
+            return (
+                False,
+                "O tempo gasto (time_spent_seconds) deve ser um número inteiro não negativo.",
+                None,
+                400,
+            )
+        time_spent_seconds = raw_time
+
+    raw_replays = data.get("replays_used")
+    if raw_replays is None:
+        replays_used = 0
+    else:
+        if isinstance(raw_replays, bool) or not isinstance(raw_replays, int) or raw_replays < 0:
+            return (
+                False,
+                "O número de replays (replays_used) deve ser um número inteiro não negativo.",
+                None,
+                400,
+            )
+        replays_used = raw_replays
+
+    return (
+        True,
+        None,
+        {
+            "time_spent_seconds": time_spent_seconds,
+            "replays_used": replays_used,
+        },
+        200,
+    )

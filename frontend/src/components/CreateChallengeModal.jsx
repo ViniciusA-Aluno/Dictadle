@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { challengeService } from '../services/api';
+import DifficultyChecklistSelector from './DifficultyChecklistSelector';
+import { calculateDifficultyFromCriteria } from '../utils/difficultyChecklist';
 import {
   X,
   Film,
@@ -59,7 +61,7 @@ export default function CreateChallengeModal({
   const [videoUrl, setVideoUrl] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [difficulty, setDifficulty] = useState('medium');
+  const [difficultyCriteria, setDifficultyCriteria] = useState([]);
   const [accent, setAccent] = useState('American');
   const [customAccent, setCustomAccent] = useState('');
   const [transcriptOfficial, setTranscriptOfficial] = useState('');
@@ -77,7 +79,7 @@ export default function CreateChallengeModal({
       setVideoUrl('');
       setStartTime('');
       setEndTime('');
-      setDifficulty('medium');
+      setDifficultyCriteria([]);
       setAccent('American');
       setCustomAccent('');
       setTranscriptOfficial('');
@@ -192,12 +194,14 @@ export default function CreateChallengeModal({
       return;
     }
 
+    const calculatedDifficulty = calculateDifficultyFromCriteria(difficultyCriteria);
     const payload = {
       title: title.trim(),
       video_url: videoUrl.trim(),
       start_time_seconds: Math.floor(numStart),
       end_time_seconds: Math.floor(numEnd),
-      difficulty,
+      difficulty: calculatedDifficulty.difficulty,
+      difficulty_criteria: calculatedDifficulty.difficulty_criteria,
       accent: effectiveAccent,
       transcript_official: transcriptOfficial.trim(),
     };
@@ -477,27 +481,14 @@ export default function CreateChallengeModal({
           {/* Campo 4: Dificuldade e Sotaque */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Dificuldade */}
-            <div>
-              <label
-                htmlFor="challenge-difficulty"
-                className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5"
-              >
-                Nível de Dificuldade <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Sparkles className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <select
-                  id="challenge-difficulty"
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition text-slate-800 appearance-none font-medium cursor-pointer"
-                  disabled={effectiveLoading}
-                >
-                  <option value="easy">Fácil (Fala clara e vocabulário simples)</option>
-                  <option value="medium">Médio (Velocidade natural e cotidiano)</option>
-                  <option value="hard">Difícil (Fala rápida, gírias ou sotaque forte)</option>
-                </select>
-              </div>
+            {/* Checklist Ponderado de Dificuldade (SCRUM-215) */}
+            <div className="sm:col-span-2">
+              <DifficultyChecklistSelector
+                selectedCriteria={difficultyCriteria}
+                onChange={setDifficultyCriteria}
+                disabled={effectiveLoading}
+                idPrefix="create-challenge"
+              />
             </div>
 
             {/* Sotaque */}

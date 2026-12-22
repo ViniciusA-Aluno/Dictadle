@@ -1,4 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  STABLE_PLAYBACK_WINDOW_MS,
+  PREBUFFER_READY_FALLBACK_MS,
+  preloadYouTubeIframeApi,
+  onYouTubeIframeApiReady,
+  recordMediaSample,
+} from '../utils/mediaPerformance';
 
 /**
  * useYouTubeIframe Hook (SCRUM-149 / US-107)
@@ -26,10 +33,16 @@ export function useYouTubeIframe({
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(startTime);
   const [errorCode, setErrorCode] = useState(null);
+  const [ttffMs, setTtffMs] = useState(null);
+  const [bufferingEventsFirst5s, setBufferingEventsFirst5s] = useState(0);
 
   const playerRef = useRef(null);
   const loopTimerRef = useRef(null);
   const isPlayingRef = useRef(false);
+  const playRequestedAtRef = useRef(null);
+  const firstFrameAtRef = useRef(null);
+  const bufferingFirst5sRef = useRef(0);
+  const videoIdRef = useRef(videoId);
   const duration = Math.max(0, endTime - startTime);
 
   // Mantém refs atualizadas para evitar closures obsoletas no loop de monitoramento
@@ -41,7 +54,8 @@ export function useYouTubeIframe({
     startTimeRef.current = startTime;
     endTimeRef.current = endTime;
     onPlaybackEndRef.current = onPlaybackEnd;
-  }, [startTime, endTime, onPlaybackEnd]);
+    videoIdRef.current = videoId;
+  }, [startTime, endTime, onPlaybackEnd, videoId]);
 
   // Carregamento do script da YouTube IFrame API e controle de troca de vídeo
   useEffect(() => {
@@ -64,7 +78,8 @@ export function useYouTubeIframe({
       }
     };
 
-    // Otimização: se o player já estiver inicializado, apenas carrega o novo clipe sem destruir o iframe
+    // Otimização (Risco 236): se o player já estiver inicializado, faz cue direto sem destruir o iframe
+    // nem disparar seekTo redundante (cueVideoById já posiciona em startSeconds sem re-buffering extra)
     if (playerRef.current && isReady && typeof playerRef.current.cueVideoById === 'function') {
       try {
         playerRef.current.pauseVideo();
@@ -73,12 +88,16 @@ export function useYouTubeIframe({
           startSeconds: Math.floor(startTime),
           endSeconds: Math.ceil(endTime),
         });
-        playerRef.current.seekTo(startTime, true);
         setCurrentTime(startTime);
         setIsPlaying(false);
         isPlayingRef.current = false;
         setIsBuffering(false);
         setErrorCode(null);
+        playRequestedAtRef.current = null;
+        firstFrameAtRef.current = null;
+        bufferingFirst5sRef.current = 0;
+        setTtffMs(null);
+        setBufferingEventsFirst5s(0);
         suppressSubtitles(playerRef.current);
         return;
       } catch (err) {
@@ -132,6 +151,10 @@ export function useYouTubeIframe({
             fs: 0,
             autoplay: autoPlay ? 1 : 0,
             playsinline: 1,
+            origin:
+              typeof window !== 'undefined' && window.location?.origin
+                ? window.location.origin
+                : undefined,
           },
           events: {
             onReady: (event) => {
@@ -166,8 +189,28 @@ export function useYouTubeIframe({
                 setIsPlaying(true);
                 isPlayingRef.current = true;
                 setIsBuffering(false);
+                if (firstFrameAtRef.current === null && typeof performance !== 'undefined') {
+                  const now = performance.now();
+                  firstFrameAtRef.current = now;
+                  if (playRequestedAtRef.current !== null) {
+                    const measuredTtff = Math.max(0, Number((now - playRequestedAtRef.current).toFixed(2)));
+                    setTtffMs(measuredTtff);
+                    recordMediaSample({
+                      videoId: videoIdRef.current,
+                      ttffMs: measuredTtff,
+                      bufferingEventsFirst5s: bufferingFirst5sRef.current,
+                    });
+                  }
+                }
               } else if (state === window.YT.PlayerState.BUFFERING) {
                 setIsBuffering(true);
+                if (firstFrameAtRef.current !== null && typeof performance !== 'undefined') {
+                  const sinceFirstFrame = performance.now() - firstFrameAtRef.current;
+                  if (sinceFirstFrame <= STABLE_PLAYBACK_WINDOW_MS) {
+                    bufferingFirst5sRef.current += 1;
+                    setBufferingEventsFirst5s(bufferingFirst5sRef.current);
+                  }
+                }
               } else if (state === window.YT.PlayerState.PAUSED) {
                 setIsPlaying(false);
                 isPlayingRef.current = false;
@@ -197,47 +240,51 @@ export function useYouTubeIframe({
 
         playerRef.current = player;
 
-        // Fallback de segurança contra atraso de postMessage em localhost
+        // Fallback de segurança reduzido (Risco 236) contra atraso de postMessage em localhost
         fallbackReadyTimer = setTimeout(() => {
           if (!isSubscribed) return;
           if (playerRef.current) {
             setIsReady(true);
           }
-        }, 1500);
+        }, PREBUFFER_READY_FALLBACK_MS);
       } catch (err) {
         console.error('Erro ao instanciar YouTube Player:', err);
       }
     };
 
-    // Polling resiliente com debounce para React 18 StrictMode
-    const checkAndInit = () => {
+    // Inicia pré-carregamento da API imediatamente sem atraso fixo (Risco 236)
+    preloadYouTubeIframeApi();
+
+    let unsubscribeApiReady = null;
+
+    const tryInitWhenDomReady = () => {
       if (!isSubscribed) return;
 
       const containerEl = document.getElementById(containerId);
       if (!containerEl) {
-        initTimer = setTimeout(checkAndInit, 40);
+        initTimer = setTimeout(tryInitWhenDomReady, 20);
         return;
       }
 
       if (window.YT && typeof window.YT.Player === 'function') {
         initPlayer();
       } else {
-        const existingScript = document.getElementById('youtube-iframe-api-script');
-        if (!existingScript) {
-          const tag = document.createElement('script');
-          tag.id = 'youtube-iframe-api-script';
-          tag.src = 'https://www.youtube.com/iframe_api';
-          document.head.appendChild(tag);
-        }
-        initTimer = setTimeout(checkAndInit, 40);
+        unsubscribeApiReady = onYouTubeIframeApiReady(() => {
+          if (isSubscribed) {
+            tryInitWhenDomReady();
+          }
+        });
       }
     };
 
-    // Atraso de 50ms para acomodar double-mount do React 18
-    initTimer = setTimeout(checkAndInit, 50);
+    tryInitWhenDomReady();
 
     return () => {
       isSubscribed = false;
+      if (unsubscribeApiReady) {
+        unsubscribeApiReady();
+        unsubscribeApiReady = null;
+      }
       if (initTimer) {
         clearTimeout(initTimer);
         initTimer = null;
@@ -319,6 +366,9 @@ export function useYouTubeIframe({
         if (curr >= endTimeRef.current || curr < startTimeRef.current) {
           playerRef.current.seekTo(startTimeRef.current, true);
         }
+        if (typeof performance !== 'undefined' && playRequestedAtRef.current === null) {
+          playRequestedAtRef.current = performance.now();
+        }
         playerRef.current.playVideo();
       } catch (err) {
         console.warn('Erro ao dar play no vídeo:', err);
@@ -348,6 +398,9 @@ export function useYouTubeIframe({
     if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
       try {
         playerRef.current.seekTo(startTimeRef.current, true);
+        if (typeof performance !== 'undefined' && playRequestedAtRef.current === null) {
+          playRequestedAtRef.current = performance.now();
+        }
         playerRef.current.playVideo();
         setCurrentTime(startTimeRef.current);
       } catch (err) {
@@ -395,6 +448,8 @@ export function useYouTubeIframe({
     duration,
     progressPercent,
     errorCode,
+    ttffMs,
+    bufferingEventsFirst5s,
     playVideo,
     pauseVideo,
     togglePlay,

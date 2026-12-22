@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, XCircle, AlertTriangle, RotateCcw } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertTriangle, ArrowRight, RotateCcw } from 'lucide-react';
 import { normalizeWord, computeWordDiff } from '../utils/diffUtils.js';
 
 export { normalizeWord, computeWordDiff };
@@ -87,11 +87,12 @@ export default function DiffFeedbackDisplay({
             return (
               <span
                 key={index}
-                className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-emerald-100 text-emerald-950 border-2 border-emerald-700 shadow-xs"
                 title="Palavra correta"
                 aria-label={`${displayWord} (palavra correta)`}
               >
-                {displayWord}
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>{displayWord}</span>
               </span>
             );
           }
@@ -104,13 +105,25 @@ export default function DiffFeedbackDisplay({
               ? `${displayWord} (palavra incorreta, esperado: ${token.expected})`
               : `${displayWord} (palavra incorreta)`;
             return (
-              <span
-                key={index}
-                className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-rose-100 text-rose-800 border border-rose-300 line-through decoration-rose-500 shadow-xs"
-                title={titleText}
-                aria-label={ariaText}
-              >
-                {displayWord}
+              <span key={index} className="inline-flex flex-wrap items-center gap-1">
+                <span
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-rose-100 text-rose-950 border-2 border-rose-700 line-through decoration-rose-700 decoration-2 shadow-xs"
+                  title={titleText}
+                  aria-label={ariaText}
+                >
+                  <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-800" aria-hidden="true" />
+                  <span>{displayWord}</span>
+                </span>
+                {token.expected && (
+                  <span
+                    data-testid="inline-correction-suggestion"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs sm:text-sm font-bold bg-emerald-800 text-white border border-emerald-900 shadow-xs"
+                    aria-label={`Grafia correta: ${token.expected}`}
+                  >
+                    <ArrowRight className="w-3 h-3 shrink-0 text-emerald-100" aria-hidden="true" />
+                    <span>{token.expected}</span>
+                  </span>
+                )}
               </span>
             );
           }
@@ -119,11 +132,12 @@ export default function DiffFeedbackDisplay({
             return (
               <span
                 key={index}
-                className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-amber-100 text-amber-800 border border-amber-300 border-dashed shadow-xs"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-amber-100 text-amber-950 border-2 border-amber-700 border-dashed shadow-xs"
                 title={`Palavra omitida: "${expectedWord}"`}
                 aria-label={`${expectedWord} (palavra omitida)`}
               >
-                +{expectedWord}
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-800" aria-hidden="true" />
+                <span>+{expectedWord}</span>
               </span>
             );
           }
@@ -140,21 +154,21 @@ export default function DiffFeedbackDisplay({
         })}
       </div>
 
-      {/* Legenda Explicativa */}
+      {/* Legenda Visual e Iconográfica (DA-USA-I1-002 / Risco 235 - alto contraste e independência de cor) */}
       <div
-        className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1"
-        aria-hidden="true"
+        className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-800 pt-1"
+        aria-label="Legenda visual e iconográfica da correção"
       >
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800 shrink-0" aria-hidden="true" />
           <span>Acerto</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-          <span>Erro</span>
+          <XCircle className="w-3.5 h-3.5 text-rose-800 shrink-0" aria-hidden="true" />
+          <span>Erro (grafia correta ao lado)</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-800 shrink-0" aria-hidden="true" />
           <span>Omissão</span>
         </div>
       </div>

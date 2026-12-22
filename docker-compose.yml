@@ -40,7 +40,7 @@ services:
       DB_NAME: ${DB_NAME:-dictadle_db}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
       DEPLOYMENT_SLOT: ${DEPLOYMENT_SLOT:-blue}
-      APP_VERSION: ${APP_VERSION:-2.0.0}
+      APP_VERSION: ${APP_VERSION:-3.0.0}
       INSTANCE_READY: ${INSTANCE_READY:-true}
       SEED_ADMIN_ON_BOOT: ${SEED_ADMIN_ON_BOOT:-true}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}

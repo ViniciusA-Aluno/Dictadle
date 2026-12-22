@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { buildSubmissionPayload } from '../utils/challengeTelemetry';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -77,11 +78,27 @@ export const challengeService = {
   updateChallenge: (challengeId, challengeData) => api.put(`/challenges/${challengeId}`, challengeData),
   getPlayback: (challengeId) => api.get(`/challenges/${challengeId}/playback`),
   getDailyPlayback: () => api.get('/challenges/daily/playback'),
-  getActiveChallenges: () => api.get('/challenges/active'),
-  submitTranscription: (challengeId, submittedTranscript) =>
-    api.post(`/challenges/${challengeId}/submit`, {
-      submitted_transcript: submittedTranscript,
-    }),
+  getActiveChallenges: (params = {}) => api.get('/challenges/active', { params }),
+  submitTranscription: (challengeId, submittedTranscript, telemetry) =>
+    api.post(
+      `/challenges/${challengeId}/submit`,
+      buildSubmissionPayload(submittedTranscript, telemetry)
+    ),
+  submitAttempt: (challengeId, payload) =>
+    api.post(`/challenges/${challengeId}/submit`, buildSubmissionPayload(payload)),
+};
+
+export const dashboardService = {
+  getStats: () => api.get('/dashboard/stats'),
+  getWeakWords: (limit = 10) =>
+    api.get('/dashboard/weak-words', { params: { limit } }),
+};
+
+export const attemptService = {
+  getMyAttemptsSummary: () => api.get('/attempts/me'),
+  getMyAttempts: (params = {}) => api.get('/attempts/me', { params }),
+  clearMyHistory: () => api.delete('/attempts/me'),
+  archiveAttempt: (attemptId) => api.delete(`/attempts/${attemptId}`),
 };
 
 export default api;
