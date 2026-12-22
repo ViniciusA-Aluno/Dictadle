@@ -65,6 +65,18 @@ O sistema atenderá múltiplos usuários, divididos em dois perfis de acesso:
 - **DevOps (Vitor):** Configurar o deploy automatizado em ambiente de homologação, garantir a estabilidade do pipeline de Integração Contínua (CI) para as novas funcionalidades e gerenciar o versionamento da release.
 - **QA (Matheus):** Elaborar e executar os casos de teste para a API de vídeos e o envio de respostas, registrar os novos bugs com evidências e gerar o relatório de qualidade da release.
 
+### Release 3
+- **PO (Matheus):** Repriorização baseada em métricas e feedback, com justificativa de mudanças de escopo; backlog saudável (itens prontos para a próxima sprint); release notes.
+- **Scrum Master (Vitor):** Análise das métricas com ajustes propostos ao time; retrospectiva de release olhando o processo como um todo; atenção à sprint encurtada pelo recesso.
+- **DevOps (Matheus):** Pipeline evoluído (análise estática, cobertura de testes ou similar); deploy repetível; tempo de resposta a falhas de pipeline; release versionada.
+- **QA (Vinicius):** Regressão ampliada com os testes das releases anteriores; análise de tendência de bugs; relatório de qualidade com métricas comparadas às releases anteriores.
+
+### Release 4
+- **PO (Vinícius):** Refinar e gerenciar o backlog final da Release 4 (gamificação com XP, progressão de nível, ranking global, desafio diário, multiplicador de replays e recomendação adaptativa), validar critérios de aceite em Gherkin e preparar as release notes de encerramento do produto.
+- **Scrum Master (Matheus):** Facilitar as cerimônias da Sprint 6 (pós-recesso), acompanhar o checkpoint intermediário de PRs e o quadro Jira, conduzir a retrospectiva final do projeto e remover impedimentos de entrega.
+- **DevOps (Vinícius):** Garantir a estabilidade do pipeline CI/CD evoluído, otimizações de build e deploy repetível, prontidão de produção com mitigação dos riscos residuais e versionamento final da release (`v4.0.0`).
+- **QA (Vitor):** Planejar e executar a regressão completa acumulada (R1 a R4) e testes ponta a ponta (E2E), validar os critérios de aceite das funcionalidades de gamificação e confiabilidade, monitorar riscos/bugs e consolidar o relatório final de qualidade da release.
+
 ---
 
 ## Como Executar o Projeto Localmente (PostgreSQL Nativo)
