@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-ci:
-    name: Backend CI (PostgreSQL, Migrations & Coverage)
+    name: Backend CI (Static Analysis, PostgreSQL Migrations & Coverage)
     runs-on: ubuntu-latest
 
     services:
@@ -44,6 +44,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Static Code Analysis (Ruff — Critical Errors & Undefined Names)
+        run: |
+          ruff check app --select E9,F63,F7,F82 --output-format=github
 
       - name: Validate Database Migrations on PostgreSQL
         env:
@@ -99,5 +103,21 @@ jobs:
       - name: Build Frontend Application
         run: npm run build
 
-      - name: Verify Usability Driver DA-USA-I1-003 & Media Playback Tests
+      - name: Verify Usability & Performance Drivers + Frontend Tests
         run: npm test
+
+  deploy-readiness-ci:
+    name: Repeatable Deploy Validation (Docker Compose & Versioning)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml Configuration
+        run: docker compose config -q
+
+      - name: Verify Release Version Alignment (v3.0.0)
+        run: |
+          grep -q 'APP_VERSION:-3.0.0' docker-compose.yml
+          grep -q 'APP_VERSION", "3.0.0"' backend/app/config.py

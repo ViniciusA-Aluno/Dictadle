@@ -9,6 +9,7 @@ pyotp==2.9.0
 PyJWT==2.8.0
 gunicorn==22.0.0
 
-# Testes
+# Testes e Análise Estática (Release 3)
 pytest==8.2.2
 coverage>=7.5.0
+ruff>=0.6.0
