@@ -140,7 +140,7 @@ function CorrectionFeedbackPanel({
     <section
       onKeyDown={handlePanelKeyDown}
       data-latency-ms={feedbackLatencyMs !== null ? feedbackLatencyMs : undefined}
-      className="w-full bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4 transition-all"
+      className="w-full bg-white rounded-2xl border border-indigo-200/80 ring-2 ring-indigo-100/70 p-4 sm:p-5 shadow-md space-y-4 transition-all animate-in fade-in duration-300"
       role="region"
       aria-label="Resultado da avaliação da transcrição"
       aria-live="polite"
