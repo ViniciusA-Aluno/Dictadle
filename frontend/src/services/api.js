@@ -78,7 +78,7 @@ export const challengeService = {
   updateChallenge: (challengeId, challengeData) => api.put(`/challenges/${challengeId}`, challengeData),
   getPlayback: (challengeId) => api.get(`/challenges/${challengeId}/playback`),
   getDailyPlayback: () => api.get('/challenges/daily/playback'),
-  getActiveChallenges: () => api.get('/challenges/active'),
+  getActiveChallenges: (params = {}) => api.get('/challenges/active', { params }),
   submitTranscription: (challengeId, submittedTranscript, telemetry) =>
     api.post(
       `/challenges/${challengeId}/submit`,

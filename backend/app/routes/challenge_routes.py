@@ -7,6 +7,7 @@ além do CRUD de gestão e edição de desafios pelo Administrador (SCRUM-88 / S
 from datetime import datetime, timezone
 import time
 from flask import Blueprint, request, jsonify, make_response
+from sqlalchemy import func
 from app.extensions import db
 from app.models.challenge import Challenge
 from app.models.user_attempt import UserAttempt
@@ -260,7 +261,9 @@ def get_daily_challenge_playback():
 @challenge_bp.route("/active", methods=["GET"])
 def list_active_challenges():
     """
-    Retorna a lista de desafios ativos para reprodução pelo estudante.
+    Retorna a lista paginada de desafios ativos para o Catálogo do Estudante (SCRUM-105 / SCRUM-226),
+    enriquecida com os indicadores individuais do aluno autenticado (user_attempts_count,
+    best_accuracy e is_completed >= 80.0%).
     Em estrita conformidade com a política Anti-Cheat (nunca expõe transcript_official).
     """
     started_at = time.perf_counter()
@@ -268,12 +271,70 @@ def list_active_challenges():
     if auth_error:
         return auth_error
 
-    challenges = Challenge.query.filter_by(is_active=True).order_by(Challenge.id.asc()).all()
+    page_raw = request.args.get("page", 1)
+    per_page_raw = request.args.get("per_page", 12)
+    page, per_page = sanitize_pagination_params(page_raw, per_page_raw, default_per_page=12)
+
+    query = Challenge.query.filter(Challenge.is_active.is_(True)).order_by(Challenge.id.asc())
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+
+    challenge_ids = [c.id for c in pagination.items]
+    attempts_stats = {}
+    if challenge_ids:
+        rows = (
+            db.session.query(
+                UserAttempt.challenge_id,
+                func.count(UserAttempt.id).label("attempts_count"),
+                func.max(UserAttempt.accuracy_percentage).label("best_accuracy"),
+            )
+            .filter(
+                UserAttempt.user_id == user.id,
+                UserAttempt.archived_at.is_(None),
+                UserAttempt.challenge_id.in_(challenge_ids),
+            )
+            .group_by(UserAttempt.challenge_id)
+            .all()
+        )
+        for row in rows:
+            best_acc = (
+                round(float(row.best_accuracy), 2)
+                if row.best_accuracy is not None
+                else None
+            )
+            attempts_stats[row.challenge_id] = {
+                "user_attempts_count": int(row.attempts_count or 0),
+                "best_accuracy": best_acc,
+                "is_completed": best_acc is not None and best_acc >= 80.0,
+            }
+
+    challenges_data = []
+    for c in pagination.items:
+        item = c.to_playback_dict()
+        stats = attempts_stats.get(
+            c.id,
+            {
+                "user_attempts_count": 0,
+                "best_accuracy": None,
+                "is_completed": False,
+            },
+        )
+        item.update(stats)
+        challenges_data.append(item)
+
     elapsed_ms = (time.perf_counter() - started_at) * 1000.0
-    return _build_playback_response({
-        "challenges": [c.to_playback_dict() for c in challenges],
-        "total": len(challenges)
-    }, elapsed_ms, 200)
+    return _build_playback_response(
+        {
+            "challenges": challenges_data,
+            "total": pagination.total,
+            "page": pagination.page,
+            "per_page": pagination.per_page,
+            "pages": pagination.pages,
+            "has_prev": pagination.has_prev,
+            "has_next": pagination.has_next,
+        },
+        elapsed_ms,
+        200,
+    )
 
 
 @challenge_bp.route("/<int:challenge_id>/submit", methods=["POST"])

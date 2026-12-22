@@ -14,6 +14,7 @@ import {
   RotateCcw,
   CheckCircle2,
   X,
+  LayoutGrid,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
 import AnswerInputBox from '../components/AnswerInputBox';
@@ -435,6 +436,17 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
 
           <button
             type="button"
+            onClick={() => navigate('/catalog')}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            title="Explorar catálogo de desafios"
+            aria-label="Explorar catálogo de desafios"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Catálogo</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => navigate('/dashboard')}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             title="Ir para o Dashboard"
@@ -635,7 +647,7 @@ export default function ChallengeResolutionPage({ currentUser, onNavigateToSetti
                 title={challenge.title}
                 onReplayTriggered={handleReplayTriggered}
                 playerControlsRef={playerControlsRef}
-                onNavigateToCatalog={() => navigate('/dashboard')}
+                onNavigateToCatalog={() => navigate('/catalog')}
               />
             ) : null}
           </div>
