@@ -22,7 +22,7 @@ class HealthCheckService:
         Valida tanto a flag operacional INSTANCE_READY quanto a conectividade ativa com o PostgreSQL/DB.
         """
         slot = current_app.config.get("DEPLOYMENT_SLOT", "blue")
-        version = current_app.config.get("APP_VERSION", "2.0.0")
+        version = current_app.config.get("APP_VERSION", "3.0.0")
         instance_ready = current_app.config.get("INSTANCE_READY", True)
 
         if not instance_ready:

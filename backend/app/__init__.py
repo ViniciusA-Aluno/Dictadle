@@ -30,7 +30,7 @@ def create_app(config_name=None, config_overrides=None):
     @app.after_request
     def inject_deployment_headers(response):
         response.headers["X-Deployment-Slot"] = app.config.get("DEPLOYMENT_SLOT", "blue")
-        response.headers["X-App-Version"] = app.config.get("APP_VERSION", "2.0.0")
+        response.headers["X-App-Version"] = app.config.get("APP_VERSION", "3.0.0")
         return response
 
     @app.route("/api/health", methods=["GET"])
