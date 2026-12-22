@@ -261,9 +261,10 @@ def get_daily_challenge_playback():
 @challenge_bp.route("/active", methods=["GET"])
 def list_active_challenges():
     """
-    Retorna a lista paginada de desafios ativos para o Catálogo do Estudante (SCRUM-105 / SCRUM-226),
-    enriquecida com os indicadores individuais do aluno autenticado (user_attempts_count,
-    best_accuracy e is_completed >= 80.0%).
+    Retorna a lista paginada de desafios ativos para o Catálogo do Estudante (SCRUM-105 / SCRUM-226)
+    com suporte a filtros combinados (SCRUM-106 / SCRUM-229: level 1-5, difficulty, accent,
+    status pending/completed e search), enriquecida com os indicadores individuais do aluno
+    autenticado (user_attempts_count, best_accuracy e is_completed >= 80.0%).
     Em estrita conformidade com a política Anti-Cheat (nunca expõe transcript_official).
     """
     started_at = time.perf_counter()
@@ -275,7 +276,57 @@ def list_active_challenges():
     per_page_raw = request.args.get("per_page", 12)
     page, per_page = sanitize_pagination_params(page_raw, per_page_raw, default_per_page=12)
 
-    query = Challenge.query.filter(Challenge.is_active.is_(True)).order_by(Challenge.id.asc())
+    level_raw = request.args.get("level", "", type=str).strip()
+    difficulty = request.args.get("difficulty", "", type=str).strip().lower()
+    accent = request.args.get("accent", "", type=str).strip()
+    status_filter = request.args.get("status", "all", type=str).strip().lower() or "all"
+    search = request.args.get("search", "", type=str).strip()
+
+    level_value = None
+    if level_raw and level_raw.lower() != "all":
+        try:
+            level_value = int(level_raw)
+        except (ValueError, TypeError):
+            return jsonify({"error": "Parâmetro 'level' inválido. O nível deve ser um número inteiro entre 1 e 5."}), 400
+        if level_value < 1 or level_value > 5:
+            return jsonify({"error": "Parâmetro 'level' inválido. O nível deve estar entre 1 e 5."}), 400
+
+    if difficulty and difficulty not in ("all", "easy", "medium", "hard"):
+        return jsonify({"error": "Parâmetro 'difficulty' inválido. Use easy, medium, hard ou all."}), 400
+
+    if status_filter not in ("all", "pending", "completed"):
+        return jsonify({"error": "Parâmetro 'status' inválido. Use all, pending ou completed."}), 400
+
+    query = Challenge.query.filter(Challenge.is_active.is_(True))
+
+    if level_value is not None:
+        query = query.filter(Challenge.difficulty_level == level_value)
+
+    if difficulty and difficulty != "all":
+        query = query.filter(Challenge.difficulty == difficulty)
+
+    if accent and accent.lower() != "all":
+        query = query.filter(Challenge.accent.ilike(accent))
+
+    if search:
+        query = query.filter(Challenge.title.ilike(f"%{search}%"))
+
+    if status_filter in ("pending", "completed"):
+        completed_challenge_ids_subq = (
+            db.session.query(UserAttempt.challenge_id)
+            .filter(
+                UserAttempt.user_id == user.id,
+                UserAttempt.archived_at.is_(None),
+                UserAttempt.accuracy_percentage >= 80.0,
+            )
+            .distinct()
+        )
+        if status_filter == "completed":
+            query = query.filter(Challenge.id.in_(completed_challenge_ids_subq))
+        else:
+            query = query.filter(~Challenge.id.in_(completed_challenge_ids_subq))
+
+    query = query.order_by(Challenge.id.asc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
 
     challenge_ids = [c.id for c in pagination.items]

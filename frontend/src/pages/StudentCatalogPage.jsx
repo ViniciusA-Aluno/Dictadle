@@ -9,17 +9,22 @@ import {
   LayoutGrid,
   LogOut,
   RefreshCw,
+  RotateCcw,
   Settings,
 } from 'lucide-react';
 import DictadleLogo from '../components/DictadleLogo';
 import ChallengeCatalogCard from '../components/ChallengeCatalogCard';
+import CatalogFilterBar from '../components/CatalogFilterBar';
 import { challengeService } from '../services/api';
 import { preloadYouTubeIframeApi } from '../utils/mediaPerformance';
 import {
+  CATALOG_DEFAULT_FILTERS,
   CATALOG_DEFAULT_PER_PAGE,
+  CATALOG_SEARCH_DEBOUNCE_MS,
   buildCatalogQueryParams,
   buildChallengePracticePath,
   computeCatalogPaginationRange,
+  hasActiveCatalogFilters,
 } from '../utils/studentCatalog';
 
 /**
@@ -37,6 +42,11 @@ export default function StudentCatalogPage({
 
   const [challenges, setChallenges] = useState([]);
   const [page, setPage] = useState(1);
+  const [levelFilter, setLevelFilter] = useState(CATALOG_DEFAULT_FILTERS.level);
+  const [accentFilter, setAccentFilter] = useState(CATALOG_DEFAULT_FILTERS.accent);
+  const [statusFilter, setStatusFilter] = useState(CATALOG_DEFAULT_FILTERS.status);
+  const [searchInput, setSearchInput] = useState(CATALOG_DEFAULT_FILTERS.search);
+  const [debouncedSearch, setDebouncedSearch] = useState(CATALOG_DEFAULT_FILTERS.search);
   const [pagination, setPagination] = useState({
     total: 0,
     page: 1,
@@ -48,6 +58,27 @@ export default function StudentCatalogPage({
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState(null);
 
+  const activeFilters = hasActiveCatalogFilters({
+    level: levelFilter,
+    accent: accentFilter,
+    status: statusFilter,
+    search: searchInput,
+  });
+
+  // Debounce de 300ms na busca textual resetando para página 1 (US-106 / SCRUM-230)
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      setDebouncedSearch((prev) => {
+        if (prev !== searchInput) {
+          setPage(1);
+        }
+        return searchInput;
+      });
+    }, CATALOG_SEARCH_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timerId);
+  }, [searchInput]);
+
   const fetchCatalog = useCallback(async (targetPage = page) => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -55,6 +86,10 @@ export default function StudentCatalogPage({
       const params = buildCatalogQueryParams({
         page: targetPage,
         perPage: CATALOG_DEFAULT_PER_PAGE,
+        level: levelFilter,
+        accent: accentFilter,
+        status: statusFilter,
+        search: debouncedSearch,
       });
       const res = await challengeService.getActiveChallenges(params);
       const data = res.data || {};
@@ -76,7 +111,7 @@ export default function StudentCatalogPage({
     } finally {
       setIsLoading(false);
     }
-  }, [page]);
+  }, [page, levelFilter, accentFilter, statusFilter, debouncedSearch]);
 
   useEffect(() => {
     preloadYouTubeIframeApi();
@@ -85,6 +120,30 @@ export default function StudentCatalogPage({
   useEffect(() => {
     fetchCatalog(page);
   }, [page, fetchCatalog]);
+
+  const handleLevelChange = (nextLevel) => {
+    setLevelFilter(nextLevel);
+    setPage(1);
+  };
+
+  const handleAccentChange = (nextAccent) => {
+    setAccentFilter(nextAccent);
+    setPage(1);
+  };
+
+  const handleStatusChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  const handleClearFilters = () => {
+    setLevelFilter(CATALOG_DEFAULT_FILTERS.level);
+    setAccentFilter(CATALOG_DEFAULT_FILTERS.accent);
+    setStatusFilter(CATALOG_DEFAULT_FILTERS.status);
+    setSearchInput(CATALOG_DEFAULT_FILTERS.search);
+    setDebouncedSearch(CATALOG_DEFAULT_FILTERS.search);
+    setPage(1);
+  };
 
   const handleSelectChallenge = (challengeId) => {
     navigate(buildChallengePracticePath(challengeId), {
@@ -198,6 +257,20 @@ export default function StudentCatalogPage({
           )}
         </section>
 
+        {/* Barra de Filtros Combinados (US-106 / SCRUM-230) */}
+        <CatalogFilterBar
+          searchInput={searchInput}
+          level={levelFilter}
+          accent={accentFilter}
+          status={statusFilter}
+          hasActiveFilters={activeFilters}
+          onSearchChange={setSearchInput}
+          onLevelChange={handleLevelChange}
+          onAccentChange={handleAccentChange}
+          onStatusChange={handleStatusChange}
+          onClearFilters={handleClearFilters}
+        />
+
         {/* Estado de Carregamento (Skeleton) */}
         {isLoading ? (
           <section
@@ -246,18 +319,33 @@ export default function StudentCatalogPage({
             </button>
           </section>
         ) : challenges.length === 0 ? (
-          /* Estado Vazio */
+          /* Estado Vazio (Contextual para filtros ativos ou catálogo sem desafios) */
           <section
             role="status"
+            data-testid={activeFilters ? 'catalog-filtered-empty' : 'catalog-empty'}
             className="bg-white rounded-2xl border border-slate-200 p-8 text-center flex flex-col items-center gap-3 shadow-xs"
           >
             <LayoutGrid className="w-10 h-10 text-slate-400" aria-hidden="true" />
             <h2 className="text-base font-bold text-slate-900">
-              Nenhum desafio ativo disponível no momento
+              {activeFilters
+                ? 'Nenhum desafio encontrado para estes filtros'
+                : 'Nenhum desafio ativo disponível no momento'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 max-w-md">
-              Assim que novos desafios forem publicados, eles aparecerão aqui para prática.
+              {activeFilters
+                ? 'Tente ajustar os critérios selecionados ou limpe os filtros para visualizar todos os desafios ativos.'
+                : 'Assim que novos desafios forem publicados, eles aparecerão aqui para prática.'}
             </p>
+            {activeFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="mt-2 inline-flex items-center gap-2 min-h-[44px] px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <span>Limpar filtros</span>
+              </button>
+            )}
           </section>
         ) : (
           /* Grade de Cards + Paginação */

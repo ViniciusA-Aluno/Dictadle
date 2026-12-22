@@ -174,3 +174,128 @@ class TestStudentCatalogActiveEndpoint:
         assert d3["has_prev"] is True
         assert d3["has_next"] is False
         assert len(d3["challenges"]) == 1
+
+
+class TestStudentCatalogFiltersScrum106:
+    def test_combined_filter_by_level_and_accent(self, client, student_headers):
+        # Nível 1 (0 pts), Nível 2 (2 pts: strong_accent), Nível 3 (5 pts: strong_accent + fast_speech)
+        _create_challenge("US Level 1", accent="American", criteria=[])
+        c_uk_l2 = _create_challenge("UK Level 2", accent="British", criteria=["strong_accent"])
+        _create_challenge("US Level 2", accent="American", criteria=["strong_accent"])
+        _create_challenge("UK Level 3", accent="British", criteria=["strong_accent", "fast_speech"])
+
+        resp = client.get(
+            "/api/challenges/active?level=2&accent=British",
+            headers=student_headers,
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["total"] == 1
+        assert len(data["challenges"]) == 1
+        assert data["challenges"][0]["id"] == c_uk_l2.id
+        assert data["challenges"][0]["difficulty_level"] == 2
+        assert data["challenges"][0]["accent"] == "British"
+
+        # Filtro accent case-insensitive
+        resp_ci = client.get(
+            "/api/challenges/active?level=2&accent=british",
+            headers=student_headers,
+        )
+        assert resp_ci.status_code == 200
+        assert resp_ci.get_json()["total"] == 1
+
+    def test_filter_by_individual_status_pending_and_completed(
+        self, client, sample_user, second_student, student_headers
+    ):
+        c1 = _create_challenge("Completed Challenge")
+        c2 = _create_challenge("Pending Never Tried")
+        c3 = _create_challenge("Pending Low Accuracy")
+
+        db.session.add_all([
+            UserAttempt(
+                user_id=sample_user.id,
+                challenge_id=c1.id,
+                submitted_transcript="great",
+                accuracy_percentage=90.0,
+            ),
+            UserAttempt(
+                user_id=sample_user.id,
+                challenge_id=c3.id,
+                submitted_transcript="partial",
+                accuracy_percentage=65.0,
+            ),
+            # Outro usuário completou c2: não pode torná-lo completed para sample_user
+            UserAttempt(
+                user_id=second_student.id,
+                challenge_id=c2.id,
+                submitted_transcript="other user",
+                accuracy_percentage=100.0,
+            ),
+        ])
+        db.session.commit()
+
+        resp_pending = client.get(
+            "/api/challenges/active?status=pending",
+            headers=student_headers,
+        )
+        assert resp_pending.status_code == 200
+        pending_ids = [item["id"] for item in resp_pending.get_json()["challenges"]]
+        assert set(pending_ids) == {c2.id, c3.id}
+        assert c1.id not in pending_ids
+
+        resp_completed = client.get(
+            "/api/challenges/active?status=completed",
+            headers=student_headers,
+        )
+        assert resp_completed.status_code == 200
+        completed_ids = [item["id"] for item in resp_completed.get_json()["challenges"]]
+        assert completed_ids == [c1.id]
+
+    def test_rejects_invalid_level_difficulty_and_status_with_400(self, client, student_headers):
+        for bad_level in ("99", "0", "-1", "abc"):
+            resp = client.get(
+                f"/api/challenges/active?level={bad_level}",
+                headers=student_headers,
+            )
+            assert resp.status_code == 400
+            err_msg = resp.get_json()["error"]
+            assert "1" in err_msg and "5" in err_msg
+
+        resp_bad_status = client.get(
+            "/api/challenges/active?status=invalid",
+            headers=student_headers,
+        )
+        assert resp_bad_status.status_code == 400
+
+        resp_bad_diff = client.get(
+            "/api/challenges/active?difficulty=extreme",
+            headers=student_headers,
+        )
+        assert resp_bad_diff.status_code == 400
+
+    def test_search_and_legacy_difficulty_filter_with_pagination(self, client, student_headers):
+        c1 = _create_challenge("London Travel Dialogue", accent="British", criteria=[])
+        _create_challenge("Airport Security Check", accent="American", criteria=[])
+        _create_challenge("Advanced Physics Lecture", accent="British", criteria=[
+            "strong_accent", "fast_speech", "slang_idioms", "background_noise"
+        ])
+
+        resp_search = client.get(
+            "/api/challenges/active?search=travel",
+            headers=student_headers,
+        )
+        assert resp_search.status_code == 200
+        data = resp_search.get_json()
+        assert data["total"] == 1
+        assert data["challenges"][0]["id"] == c1.id
+
+        resp_diff = client.get(
+            "/api/challenges/active?difficulty=easy&page=1&per_page=1",
+            headers=student_headers,
+        )
+        assert resp_diff.status_code == 200
+        d_diff = resp_diff.get_json()
+        assert d_diff["total"] == 2
+        assert d_diff["pages"] == 2
+        assert d_diff["has_next"] is True
+        assert len(d_diff["challenges"]) == 1
