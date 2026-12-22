@@ -87,11 +87,11 @@ export default function DiffFeedbackDisplay({
             return (
               <span
                 key={index}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-emerald-100 text-emerald-950 border-2 border-emerald-700 shadow-xs"
                 title="Palavra correta"
                 aria-label={`${displayWord} (palavra correta)`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
                 <span>{displayWord}</span>
               </span>
             );
@@ -107,20 +107,20 @@ export default function DiffFeedbackDisplay({
             return (
               <span key={index} className="inline-flex flex-wrap items-center gap-1">
                 <span
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-rose-100 text-rose-800 border border-rose-300 line-through decoration-rose-500 shadow-xs"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-rose-100 text-rose-950 border-2 border-rose-700 line-through decoration-rose-700 decoration-2 shadow-xs"
                   title={titleText}
                   aria-label={ariaText}
                 >
-                  <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-800" aria-hidden="true" />
                   <span>{displayWord}</span>
                 </span>
                 {token.expected && (
                   <span
                     data-testid="inline-correction-suggestion"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs sm:text-sm font-bold bg-emerald-50 text-emerald-800 border border-emerald-300"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs sm:text-sm font-bold bg-emerald-800 text-white border border-emerald-900 shadow-xs"
                     aria-label={`Grafia correta: ${token.expected}`}
                   >
-                    <ArrowRight className="w-3 h-3 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <ArrowRight className="w-3 h-3 shrink-0 text-emerald-100" aria-hidden="true" />
                     <span>{token.expected}</span>
                   </span>
                 )}
@@ -132,11 +132,11 @@ export default function DiffFeedbackDisplay({
             return (
               <span
                 key={index}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-amber-100 text-amber-800 border border-amber-300 border-dashed shadow-xs"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold bg-amber-100 text-amber-950 border-2 border-amber-700 border-dashed shadow-xs"
                 title={`Palavra omitida: "${expectedWord}"`}
                 aria-label={`${expectedWord} (palavra omitida)`}
               >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-800" aria-hidden="true" />
                 <span>+{expectedWord}</span>
               </span>
             );
@@ -154,21 +154,21 @@ export default function DiffFeedbackDisplay({
         })}
       </div>
 
-      {/* Legenda Visual e Iconográfica (DA-USA-I1-002 / SCRUM-19 - independência de cor) */}
+      {/* Legenda Visual e Iconográfica (DA-USA-I1-002 / Risco 235 - alto contraste e independência de cor) */}
       <div
-        className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1"
+        className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-800 pt-1"
         aria-label="Legenda visual e iconográfica da correção"
       >
         <div className="flex items-center gap-1.5">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800 shrink-0" aria-hidden="true" />
           <span>Acerto</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" aria-hidden="true" />
+          <XCircle className="w-3.5 h-3.5 text-rose-800 shrink-0" aria-hidden="true" />
           <span>Erro (grafia correta ao lado)</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-800 shrink-0" aria-hidden="true" />
           <span>Omissão</span>
         </div>
       </div>

@@ -24,9 +24,9 @@ const challengePageSource = fs.readFileSync(
 
 describe('SCRUM-94 / SCRUM-189 / SCRUM-190 - CorrectionFeedbackPanel e Zero-Cheat UI', () => {
   test('Cenário 1 & 3 & 4: Convenção cromática (verde, vermelho, âmbar) e seções Sua Transcrição / Gabarito Oficial', () => {
-    assert.ok(panelSource.includes('bg-green-100 text-green-700'));
-    assert.ok(panelSource.includes('bg-red-100 text-red-700'));
-    assert.ok(panelSource.includes('bg-amber-100 text-amber-700'));
+    assert.ok(panelSource.includes('bg-green-100 text-green-950'));
+    assert.ok(panelSource.includes('bg-red-100 text-red-950'));
+    assert.ok(panelSource.includes('bg-amber-100 text-amber-950'));
     assert.ok(panelSource.includes('Sua Transcrição'));
     assert.ok(panelSource.includes('Gabarito Oficial'));
     assert.ok(panelSource.includes('role="tooltip"'));
